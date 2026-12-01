@@ -36,15 +36,25 @@ O **SkillHub** é uma plataforma HR Tech voltada à empregabilidade jovem na **R
   - API Route: `/api/course-image`.
 - **`src/components/` (Apresentação e Fluxos):**
   - Navegação e Guias: `Header.tsx`, `Sidebar.tsx`, `Footer.tsx`, `SiteFooter.tsx`, `ToastContainer.tsx`, `DemoPageGuide.tsx`, `DemoFeatureGuide.tsx`.
-  - Fluxo do Aluno: `StudentDashboard.tsx`, `CoursesView.tsx`, `CourseViewer.tsx` (`CourseView.tsx` é re-export), `MyCoursesView.tsx`, `MyEvaluationsView.tsx`, `TracksView.tsx`, `BadgeWallet.tsx`, `PremiumCertificateModal.tsx`, `HoleriteSimulator.tsx`, `OrcamentoMindMap.tsx`.
+  - Fluxo do Aluno: `StudentDashboard.tsx`, `CoursesView.tsx`, `CourseViewer.tsx` (`CourseView.tsx` é re-export) + `course/CourseHeroHeader.tsx` + `course/CourseModulesOverview.tsx` + `course/CourseVideoPlayers.tsx` + `course/CourseQuizSection.tsx`, `MyCoursesView.tsx`, `MyEvaluationsView.tsx`, `TracksView.tsx`, `BadgeWallet.tsx`, `PremiumCertificateModal.tsx`, `HoleriteSimulator.tsx`, `OrcamentoMindMap.tsx`.
   - Vagas e Mapas: `CuritibaProximityMap.tsx`, `map/JobsInteractiveView.tsx`, `map/LeafletJobsMap.tsx`, `JobDetailsModal.tsx`, `JobApplicationModal.tsx`.
-  - Empresa/RH & Auth: `RecruiterDashboard.tsx`, `DashboardRoute.tsx`, `LoginPage.tsx`, `LandingPage.tsx`.
-  - Legados/Não referenciados: `CourseCatalog.tsx`, `JobsPage.tsx`, `GuardrailsAndDERSecurity.tsx`.
-- **`src/context/AppContext.tsx`:** Estado global único (`AppProvider` / `useApp`).
-- **`src/data/`:** `coursesData.ts` (catálogo de 33 cursos, 8 trilhas e `resolveCourseAlias`), `courses.ts` (re-export), `jobsData.ts`, `mockData.ts`.
+  - Empresa/RH & Auth: `RecruiterDashboard.tsx` + `recruiter/RecruiterPublishVacancyTab.tsx` + `recruiter/RecruiterActiveSearchTab.tsx` + `recruiter/RecruiterKanbanTab.tsx` + `recruiter/RecruiterEmployerBrandTab.tsx` + `recruiter/RecruiterModals.tsx`, `DashboardRoute.tsx`, `LoginPage.tsx`, `LandingPage.tsx`.
+- **`src/context/AppContext.tsx`:** Estado global (`AppProvider` / `useApp`) atuando como camada fina sobre os casos de uso.
+- **`src/data/`:** `coursesData.ts` (catálogo de 33 cursos, 8 trilhas e `resolveCourseAlias`), `jobsData.ts`, `mockData.ts`, `recruiterMockData.ts` (presets de empresas e candidatos da Busca Ativa).
 - **`src/types/index.ts`:** Contratos e interfaces centrais do domínio.
 - **`src/domain/courseProgress.ts`:** Regras puras de cálculo de progresso de seções, módulos, cursos (com base no total real de módulos), trilhas e listagem de cursos concluídos.
+- **`src/domain/courseQuiz.ts`:** Correção pura da avaliação oficial do curso (`gradeCourseQuiz`) e formatação de cronômetro (`formatStudyTime`).
+- **`src/domain/courseVideoConfig.ts`:** Resolução canônica de curso, flags temáticas, links/IDs de vídeo do YouTube e duração do temporizador (`resolveCourseAndVideoConfig`).
+- **`src/domain/payrollCalculator.ts`:** Regras puras trabalhistas e fiscais 2026 (INSS progressivo, IRPF, Vale-Transporte, FGTS, adicionais e impacto anual) consumidas pelo `HoleriteSimulator.tsx`.
+- **`src/domain/recruitmentMatching.ts`:** Regras puras de match de badges, filtros de vagas/candidatos (Busca Ativa e Kanban), guardrails anti-fraude/anti-assédio e validação de CNPJ.
+- **`src/application/demoSeed.ts`:** Construção do estado modelo do Modo Demonstração (`buildDemoSessionData`) para Candidato (*Lucas Andrade*) e Empresa (*Renault do Brasil*).
+- **`src/application/courseActions.ts`:** Casos de uso de avaliação de quiz (`evaluateCourseQuizUseCase`, corte 70%) e conclusão integral de curso (`claimCourseCompletionUseCase`).
+- **`src/application/recruitmentActions.ts`:** Casos de uso de candidatura com protocolo LGPD (`createJobApplicationUseCase`) e publicação de vaga com varredura anti-fraude (`publishVacancyUseCase`).
+- **`src/application/authUseCases.ts`:** Casos de uso de criação de sessão/cadastro de candidato e empresa (`buildNewCandidateSession`, `buildCandidateRegistration`, `buildCompanyRegistration`).
+- **`src/application/navigationSync.ts`:** Sincronizador de rota (`resolveViewFromPathname`) que alinha `pathname` do App Router ao `currentView` global.
+- **`src/application/recruiterExport.ts`:** Geração pura de CSV e nome de arquivo para exportação do funil Kanban do recrutador.
 - **`src/infrastructure/storage.ts`:** Persistência centralizada em `localStorage` (`STORAGE_KEYS`, `skillhub_sections_*`, `skillhub_timer_*`, sessão, tema e dados de usuário) com guarda SSR (`typeof window !== 'undefined'`) e `try/catch`.
+- **`src/infrastructure/userStorage.ts`:** Repositório de contas e progresso salvo (`loadUserRecord`, `saveUserRecord`, `recordAccountInStorage`, `getKnownAccountsFromStorage`, `resolveLoginEmailOrUsername`).
 - **`src/utils/certificateUtils.ts`:** Geração determinística de código `SH-2026-[HASH]`, validação de certificados, URL do LinkedIn e geração de QR Code.
 
 ---
@@ -55,10 +65,10 @@ Em uma arquitetura **DDD-Lite**, o código organiza-se em quatro camadas leves c
 
 | Camada DDD-Lite | Responsabilidade Ideal | Situação Atual no SkillHub |
 | :--- | :--- | :--- |
-| **Domínio (`domain/`)** | Entidades, regras puras, invariantes (nota de corte, cálculo de progresso, match de vagas, hash de certificado), sem React ou browser APIs. | **Em evolução:** Tipos em `src/types/index.ts`, lógica de progresso/conclusão extraída para `src/domain/courseProgress.ts`, lógica de certificados isolada em `src/utils/certificateUtils.ts` e aliases em `coursesData.ts`. Regras de vagas/guardrails e holerite ainda residem no `AppContext.tsx` e componentes. |
-| **Aplicação (`application/`)** | Casos de uso / orquestração (concluir seção/módulo, submeter quiz, candidatar-se, publicar vaga, validar certificado). | **Parcial:** A orquestração permanece concentrada no `AppContext.tsx` e handlers de UI (`RecruiterDashboard.tsx`). |
-| **Infraestrutura (`infrastructure/`)** | Persistência (`localStorage`, futuros adapters Prisma/HTTP), geração de imagens/QR Code, leitura de catálogos. | **Melhorada:** `src/infrastructure/storage.ts` centraliza chaves e acesso seguro ao `localStorage` (substituindo acessos diretos espalhados para seções, timer, tema e sessão). `src/app/layout.tsx` foi limpo de escritas em disco (`fs`) para compatibilidade serverless na Vercel. |
-| **Apresentação (`app/` & `components/`)** | Rotas Next.js, componentes visuais, formulários e consumo de casos de uso. | **Em evolução:** `CourseViewer.tsx`, `TracksView.tsx` e `perfil/page.tsx` já delegam cálculos de progresso para `src/domain/courseProgress.ts`, mas componentes extensos (`RecruiterDashboard.tsx`, `HoleriteSimulator.tsx`, `Header.tsx`) ainda precisam de fatiamento futuro. |
+| **Domínio (`domain/`)** | Entidades, regras puras, invariantes (nota de corte, cálculo de progresso, match de vagas, holerite, hash de certificado), sem React ou browser APIs. | **Consolidando:** Tipos em `src/types/index.ts`; regras puras extraídas para `src/domain/courseProgress.ts`, `src/domain/payrollCalculator.ts`, `src/domain/recruitmentMatching.ts`, além de `src/utils/certificateUtils.ts`. |
+| **Aplicação (`application/`)** | Casos de uso / orquestração (concluir seção/módulo, submeter quiz, candidatar-se, publicar vaga, modo demonstração). | **Estruturada:** Casos de uso isolados em `demoSeed.ts`, `courseActions.ts`, `recruitmentActions.ts`, `authUseCases.ts` e `navigationSync.ts`. `AppContext.tsx` atua agora como camada fina de estado React + `useApp()`. |
+| **Infraestrutura (`infrastructure/`)** | Persistência (`localStorage`, futuros adapters Prisma/HTTP), geração de imagens/QR Code, leitura de catálogos. | **Melhorada:** `src/infrastructure/storage.ts` centraliza chaves e acesso seguro ao `localStorage`. `src/app/layout.tsx` foi limpo de escritas em disco (`fs`) para compatibilidade serverless na Vercel. |
+| **Apresentação (`app/` & `components/`)** | Rotas Next.js, componentes visuais, formulários e consumo de casos de uso. | **Modularizada:** `HoleriteSimulator.tsx`, `CourseViewer.tsx` (com `CourseVideoPlayers.tsx` e `CourseQuizSection.tsx`), `RecruiterDashboard.tsx` (fatiado em 4 abas + `RecruiterModals.tsx`), `TracksView.tsx` e `perfil/page.tsx` delegam regras puras para `src/domain/` e `src/application/`. |
 
 ---
 
@@ -82,17 +92,34 @@ Em uma arquitetura **DDD-Lite**, o código organiza-se em quatro camadas leves c
 
 ## 5. Melhorias Aplicadas & Pendências para Próximas Etapas
 
-### 5.1 Resolvido na Etapa Atual (Estabilidade Vercel + Domínio de Progresso)
-- **Remoção de I/O em disco no `src/app/layout.tsx`:** Removidas chamadas síncronas de `fs.copyFileSync` e `fs.writeFileSync` em runtime do App Router, tornando o build e execução compatíveis com ambiente serverless da Vercel.
-- **Domínio de Progresso Puro (`src/domain/courseProgress.ts`):** Centralizadas as funções `isCourseCompleted`, `calculateCourseProgress`, `calculateModuleSectionProgress`, `calculateTrackProgress` e `getCompletedCourses`. Corrigido o cálculo de barras de progresso (0% real quando pendente, sem piso `w-1/4`) e eliminada a exigência fixa de 4 módulos para cursos menores.
-- **Persistência Centralizada (`src/infrastructure/storage.ts`):** Unificadas as chaves de `localStorage` (incluindo `skillhub_sections_*`, `skillhub_timer_*`, sessão e tema) com guarda `typeof window !== 'undefined'` e tratamento de erro.
+### 5.1 Resolvido nas Etapas Recentes (Vercel + DDD-Lite)
+- **Remoção de I/O em disco no `src/app/layout.tsx`:** Removidas chamadas síncronas de `fs.copyFileSync` e `fs.writeFileSync` em runtime do App Router para compatibilidade serverless na Vercel.
+- **Domínio de Progresso (`src/domain/courseProgress.ts`):** Centralizadas as funções `isCourseCompleted`, `calculateCourseProgress`, `calculateModuleSectionProgress`, `calculateTrackProgress` e `getCompletedCourses`.
+- **Domínio de Holerite (`src/domain/payrollCalculator.ts`):** Extraídos cálculos de INSS, IRPF, VT, FGTS, adicionais e resumo anual de `HoleriteSimulator.tsx`.
+- **Domínio de Recrutamento & Guardrails (`src/domain/recruitmentMatching.ts`):** Extraídos match de badges, filtros de vagas/candidatos/Kanban, varredura anti-fraude, filtro anti-assédio e validação de CNPJ de `RecruiterDashboard.tsx` e `AppContext.tsx`.
+- **Aplicação — Modo Demonstração (`src/application/demoSeed.ts`):** Extraída a montagem de sessão modelo (`buildDemoSessionData`) do `AppContext.tsx`.
+- **Persistência Centralizada (`src/infrastructure/storage.ts`):** Unificadas as chaves de `localStorage` (`STORAGE_KEYS`, `skillhub_sections_*`, `skillhub_timer_*`, sessão e tema) com guarda `typeof window !== 'undefined'` e `try/catch`.
 
-### 5.2 Pendências para Próximas Etapas (Sem Refatoração Ampla Ainda)
-1. **Fatiamento do `AppContext.tsx`:** Extrair casos de uso de vagas, candidaturas, guardrails e modo demonstração para `src/application/`.
-2. **Extração de regras de componentes grandes:** Mover cálculos trabalhistas de `HoleriteSimulator.tsx` e lógica ATS/triagem de `RecruiterDashboard.tsx` para `src/domain/`.
-3. **Unificação da Navegação (SPA `/` vs. App Router):** Eliminar gradualmente a alternância por `currentView` em `src/app/page.tsx`, consolidando rotas reais do Next.js.
-4. **Limpeza da Subpasta Espelho `SkillHub/` e Código Morto:** Remover a cópia aninhada `SkillHub/` (mantida fora do Git via `.gitignore`) e componentes órfãos (`CourseCatalog.tsx`, `JobsPage.tsx`, `GuardrailsAndDERSecurity.tsx`).
-5. **Otimização do Bundle de Dados:** Avaliar lazy loading ou separação do catálogo `src/data/coursesData.ts` (~488 KB) para reduzir o First Load JS client-side.
+- **Orquestração & Repositório (`src/application/*` e `src/infrastructure/userStorage.ts`):** Extraídos de `AppContext.tsx` os casos de uso de avaliação/certificação (`courseActions.ts`), candidaturas/vagas (`recruitmentActions.ts`), cadastro/onboarding (`authUseCases.ts`) e repositório de usuários (`userStorage.ts`), reduzindo o `AppContext.tsx` para camada de estado React.
+- **Sincronização de Navegação Híbrida (`src/application/navigationSync.ts` + `Header.tsx`):** Adicionado `resolveViewFromPathname(pathname)` para alinhar automaticamente `currentView` quando o usuário navega entre rotas App Router (`/cursos`, `/trilhas`, `/vagas`, `/holerite`, `/perfil`, etc.).
+- **Fatiamento & Limpeza Segura:** `CourseViewer.tsx` foi reduzido para ~800 linhas ao extrair a resolução de curso/vídeos para `src/domain/courseVideoConfig.ts`, o cabeçalho/progresso para `src/components/course/CourseHeroHeader.tsx`, a visão modular para `src/components/course/CourseModulesOverview.tsx`, os players para `src/components/course/CourseVideoPlayers.tsx`, o Quiz para `src/components/course/CourseQuizSection.tsx` e a correção para `src/domain/courseQuiz.ts`. Em `RecruiterDashboard.tsx` (reduzido de ~2.770 para ~854 linhas), extraídos tipos/presets para `src/data/recruiterMockData.ts`, CSV para `src/application/recruiterExport.ts`, montagem de convite/triagem Kanban para `src/domain/recruitmentMatching.ts`, os 4 modais para `src/components/recruiter/RecruiterModals.tsx` e todas as 4 abas (`RecruiterPublishVacancyTab.tsx`, `RecruiterActiveSearchTab.tsx`, `RecruiterKanbanTab.tsx` e `RecruiterEmployerBrandTab.tsx`). Removidos 4 arquivos comprovadamente sem referências (`CourseCatalog.tsx`, `JobsPage.tsx`, `GuardrailsAndDERSecurity.tsx` e `src/data/courses.ts`).
+
+### 5.2 Checklist & Guia Objetivo de Deploy na Vercel
+1. **Branch e Raiz do Projeto:**
+   - Repositório oficial na branch `projeto` (ou `main` via PR), com **Root Directory** apontando para a raiz `/` (`c:\Users\nicolisilva\SkillHub`).
+   - A subpasta espelho `SkillHub/` e o `.env` estão isolados no `.gitignore` e não devem ser versionados.
+2. **Build & Verificações Locais antes do Push:**
+   - `npx tsc --noEmit` (deve retornar 0 erros).
+   - `npm run build` (deve gerar todas as 20 rotas sem erros e sem I/O em disco).
+3. **Configuração na Vercel:**
+   - **Framework Preset:** Next.js.
+   - **Build Command:** `npm run build` | **Install Command:** `npm install`.
+   - **Variáveis de Ambiente:** O frontend atual opera 100% client-side (`localStorage` + catálogos estáticos). Caso o Prisma/PostgreSQL (`prisma/schema.prisma`) venha a ser ativado no futuro, cadastrar `DATABASE_URL` e chaves de autenticação diretamente no painel *Environment Variables* da Vercel.
+4. **Melhorias Futuras (Pós-Deploy):**
+   - Eliminar gradualmente a alternância por `currentView` em `src/app/page.tsx` em favor exclusivo das rotas App Router.
+   - Avaliar consolidação de `Footer.tsx`/`SiteFooter.tsx` e `DemoFeatureGuide.tsx`/`DemoPageGuide.tsx` (atualmente ambos em uso).
+   - Mover o catálogo pesado `src/data/coursesData.ts` (~488 KB) para Server Components / JSON sob demanda para reduzir o First Load JS client-side.
+   - Remover localmente a cópia espelho `SkillHub/` após confirmar que nenhum script externo depende dela.
 
 ---
 

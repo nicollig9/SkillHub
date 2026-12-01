@@ -6,6 +6,7 @@ import { useApp, AppView } from '@/context/AppContext';
 import { COURSES, TRACKS } from '@/data/coursesData';
 import DemoPageGuide from '@/components/DemoPageGuide';
 import { getStorageItem, STORAGE_KEYS } from '@/infrastructure/storage';
+import { resolveViewFromPathname } from '@/application/navigationSync';
 import { JOB_OPPORTUNITIES } from '@/data/jobsData';
 import { 
   Menu,
@@ -74,6 +75,15 @@ export default function Header() {
     window.addEventListener('storage', syncStoredSession);
     return () => window.removeEventListener('storage', syncStoredSession);
   }, [isAuthenticated]);
+
+  // Mantém currentView sincronizado quando o usuário navega via rotas do App Router ou botão Voltar
+  useEffect(() => {
+    const syncedView = resolveViewFromPathname(pathname);
+    if (syncedView && syncedView !== currentView) {
+      setCurrentView(syncedView);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
 
   // Atalhos de teclado: ⌘K, Ctrl+K ou / para abrir o modal de busca, e ESC para fechar
   useEffect(() => {
