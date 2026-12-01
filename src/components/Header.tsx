@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useApp, AppView } from '@/context/AppContext';
 import { COURSES, TRACKS } from '@/data/coursesData';
 import DemoPageGuide from '@/components/DemoPageGuide';
+import { getStorageItem, STORAGE_KEYS } from '@/infrastructure/storage';
 import { JOB_OPPORTUNITIES } from '@/data/jobsData';
 import { 
   Menu,
@@ -67,7 +68,7 @@ export default function Header() {
   // Sincroniza sessão armazenada no localStorage
   useEffect(() => {
     const syncStoredSession = () => {
-      setHasStoredSession(Boolean(localStorage.getItem('skillhub_session')));
+      setHasStoredSession(Boolean(getStorageItem(STORAGE_KEYS.SESSION)));
     };
     syncStoredSession();
     window.addEventListener('storage', syncStoredSession);

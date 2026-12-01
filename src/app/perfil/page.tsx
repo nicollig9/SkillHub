@@ -5,7 +5,8 @@ import Link from 'next/link';
 import Header from '@/components/Header';
 import SiteFooter from '@/components/SiteFooter';
 import { useApp } from '@/context/AppContext';
-import { COURSES, TRACKS, resolveCourseAlias } from '@/data/coursesData';
+import { COURSES, TRACKS } from '@/data/coursesData';
+import { getCompletedCourses, calculateTrackProgress } from '@/domain/courseProgress';
 import { generateCertificateCode } from '@/utils/certificateUtils';
 import { 
   Award, 
@@ -59,34 +60,10 @@ export default function ProfilePassportPage() {
   const [copiedResumo, setCopiedResumo] = useState(false);
   const [copiedCourseId, setCopiedCourseId] = useState<string | null>(null);
 
-  // Cursos Concluídos pelo Aluno
+  // Cursos Concluídos pelo Aluno (regra centralizada no domínio)
   const completedCoursesList = useMemo(() => {
-    const passedFromQuiz = Object.keys(quizResults || {}).filter((id) => quizResults[id]?.passed);
-    const passedFromInscritos = (cursosInscritos || [])
-      .filter((c) => c.status === 'concluido' || c.progress === 100)
-      .map((c) => c.courseId);
-
-    const allPassedRawIds = Array.from(new Set([...passedFromQuiz, ...passedFromInscritos]));
-    const resolvedSet = new Set<string>();
-
-    allPassedRawIds.forEach((rawId) => {
-      const resolved = resolveCourseAlias(rawId);
-      resolvedSet.add(resolved);
-      resolvedSet.add(rawId);
-    });
-
-    const seenIds = new Set<string>();
-    const list: typeof COURSES = [];
-
-    COURSES.forEach((course) => {
-      if (resolvedSet.has(course.id) && !seenIds.has(course.id)) {
-        seenIds.add(course.id);
-        list.push(course);
-      }
-    });
-
-    return list;
-  }, [quizResults, cursosInscritos]);
+    return getCompletedCourses(quizResults, cursosInscritos, completedModules);
+  }, [quizResults, cursosInscritos, completedModules]);
 
   // Indicadores Rápidos (KPIs)
   const totalCursosConcluidos = completedCoursesList.length;
@@ -118,25 +95,23 @@ export default function ProfilePassportPage() {
     return Array.from(catMap.entries());
   }, [completedCoursesList]);
 
-  // Progresso nas Trilhas Oficiais
+  // Progresso nas Trilhas Oficiais (regra centralizada no domínio)
   const tracksProgress = useMemo(() => {
-    const completedIdsSet = new Set(completedCoursesList.map((c) => c.id));
     return TRACKS.map((track) => {
-      const stepIds = track.steps ? track.steps.map((s) => s.courseId) : track.courseIds;
-      const finishedSteps = stepIds.filter((id) => {
-        const resolved = resolveCourseAlias(id);
-        return completedIdsSet.has(id) || completedIdsSet.has(resolved);
-      });
-      const pct = stepIds.length > 0 ? Math.round((finishedSteps.length / stepIds.length) * 100) : 0;
+      const { completed, total, percentage, isCompleted } = calculateTrackProgress(
+        track,
+        quizResults,
+        completedModules
+      );
       return {
         track,
-        totalCourses: stepIds.length,
-        doneCount: finishedSteps.length,
-        percent: pct,
-        isCompleted: pct === 100
+        totalCourses: total,
+        doneCount: completed,
+        percent: percentage,
+        isCompleted
       };
     });
-  }, [completedCoursesList]);
+  }, [quizResults, completedModules]);
 
   // Gerador de Texto "Sobre" para LinkedIn e Currículo
   const generatedAboutText = useMemo(() => {

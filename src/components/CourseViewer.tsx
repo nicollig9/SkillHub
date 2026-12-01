@@ -30,6 +30,19 @@ import {
 import OrcamentoMindMap from '@/components/OrcamentoMindMap';
 import PremiumCertificateModal from '@/components/PremiumCertificateModal';
 import { generateCertificateCode } from '@/utils/certificateUtils';
+import {
+  calculateCourseProgress,
+  calculateModuleSectionProgress,
+  CompletedSectionsMap,
+  getCourseCompletedModuleIds,
+  isCourseCompleted as checkCourseCompleted,
+} from '@/domain/courseProgress';
+import {
+  getCourseSections,
+  getCourseTimer,
+  saveCourseSections,
+  saveCourseTimer,
+} from '@/infrastructure/storage';
 function DualVideoGridPlayer({
   video1,
   video2,
@@ -851,12 +864,46 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
   const [quizScore, setQuizScore] = useState<number>(0);
   const [quizPassedState, setQuizPassedState] = useState<boolean>(false);
 
-  const completedInCourse = (course?.id ? completedModules[course.id] : []) || [];
-  const isQuizPassedInContext = Boolean(course?.id && quizResults[course.id]?.passed);
+  const completedInCourse = course?.id
+    ? getCourseCompletedModuleIds(course.id, completedModules)
+    : [];
+  const isQuizPassedInContext = course?.id
+    ? checkCourseCompleted(course.id, quizResults, completedModules)
+    : false;
   const isCourseCompleted = isQuizPassedInContext || quizPassedState;
-  const progressPercent = isCourseCompleted 
-    ? 100 
-    : Math.min(99, Math.round((completedInCourse.length / Math.max(course?.modules?.length || 1, 1)) * 100));
+  const courseProgress = course?.id
+    ? calculateCourseProgress(course.id, completedModules, quizResults)
+    : { completedCount: 0, totalModules: 1, percentage: 0, isCompleted: false };
+  const progressPercent = isCourseCompleted ? 100 : courseProgress.percentage;
+
+  // Rastreamento granular de seções lidas/concluídas por módulo
+  const [completedSections, setCompletedSections] = useState<CompletedSectionsMap>({});
+
+  useEffect(() => {
+    if (!course?.id) return;
+    setCompletedSections(getCourseSections(course.id));
+  }, [course?.id]);
+
+  const updateCompletedSections = (newMap: CompletedSectionsMap) => {
+    setCompletedSections(newMap);
+    if (course?.id) {
+      saveCourseSections(course.id, newMap);
+    }
+  };
+
+  const toggleSectionComplete = (moduleId: string, sectionIdx: number, numSections: number) => {
+    const key = `${course.id}_${moduleId}`;
+    const current = completedSections[key] || [];
+    const updated = current.includes(sectionIdx)
+      ? current.filter((idx) => idx !== sectionIdx)
+      : [...current, sectionIdx];
+    const newMap = { ...completedSections, [key]: updated };
+    updateCompletedSections(newMap);
+
+    if (updated.length >= numSections) {
+      markModuleComplete(course.id, moduleId);
+    }
+  };
 
   // Cronômetro de leitura / vídeo com persistência de estado
   const INITIAL_TIMER_SECONDS = (isHardSkills || isResolucaoCriativa || isOrcamento || isExcel || isInformatica || isComunicacao || isEquilibrio || isGestaoTempo || isRotinas || isSoftSkills || isIaProdutividade || isExcelAvancado || isNotebookLM || isEtica || isConciliacaoEscola || isAtendimento || isPowerBi || isGestaoProjetos || isInteligenciaNegocios || isTransformacaoDigital) ? 300 : 180;
@@ -870,16 +917,11 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
       return;
     }
 
-    try {
-      const savedTimer = localStorage.getItem(`skillhub_timer_${course.id}`);
-      if (savedTimer !== null) {
-        const parsed = parseInt(savedTimer, 10);
-        if (!isNaN(parsed) && parsed >= 0) {
-          setTimeLeft(parsed);
-          return;
-        }
-      }
-    } catch {}
+    const savedTimer = getCourseTimer(course.id);
+    if (savedTimer !== null) {
+      setTimeLeft(savedTimer);
+      return;
+    }
 
     setTimeLeft((isHardSkills || isResolucaoCriativa || isOrcamento || isExcel || isInformatica || isComunicacao || isEquilibrio || isGestaoTempo || isRotinas || isSoftSkills || isIaProdutividade || isExcelAvancado || isNotebookLM || isEtica || isConciliacaoEscola || isAtendimento || isPowerBi || isGestaoProjetos || isInteligenciaNegocios || isTransformacaoDigital) ? 300 : 180);
   }, [course.id, hasReadingTimer, isQuizPassedInContext, isOrcamento, isExcel, isInformatica, isComunicacao]);
@@ -887,18 +929,14 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
   useEffect(() => {
     if (!hasReadingTimer) return;
     if (isQuizPassedInContext || timeLeft <= 0) {
-      try {
-        localStorage.setItem(`skillhub_timer_${course.id}`, '0');
-      } catch {}
+      saveCourseTimer(course.id, 0);
       return;
     }
 
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         const nextVal = prev <= 1 ? 0 : prev - 1;
-        try {
-          localStorage.setItem(`skillhub_timer_${course.id}`, String(nextVal));
-        } catch {}
+        saveCourseTimer(course.id, nextVal);
         if (nextVal === 0) {
           clearInterval(timer);
         }
@@ -917,9 +955,7 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
 
   const handleSkipTimerForTesting = () => {
     setTimeLeft(0);
-    try {
-      localStorage.setItem(`skillhub_timer_${course.id}`, '0');
-    } catch {}
+    saveCourseTimer(course.id, 0);
     showToast('Timer Concluído para Testes', 'O Quiz do curso foi liberado para validação imediata.', 'info');
   };
 
@@ -1172,6 +1208,17 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full">
                 {course.modules.map((module, mIdx) => {
                   const isModuleDone = completedInCourse.includes(module.id);
+                  const {
+                    doneSectionsCount,
+                    totalSections,
+                    percentage: modulePercent,
+                  } = calculateModuleSectionProgress(
+                    course.id,
+                    module.id,
+                    module.content?.sections?.length || 1,
+                    isModuleDone,
+                    completedSections
+                  );
 
                   return (
                     <div 
@@ -1194,6 +1241,11 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               Concluído
                             </span>
+                          ) : doneSectionsCount > 0 ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-300 bg-purple-950/40 px-2 py-0.5 rounded-md border border-purple-500/20">
+                              <Clock className="w-3 h-3 text-purple-400" />
+                              {modulePercent}% lido
+                            </span>
                           ) : (
                             <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1">
                               <Clock className="w-3 h-3 text-slate-500" />
@@ -1215,15 +1267,28 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                       {/* Rodapé do Card: Duração, barra e botão de acesso */}
                       <div className="pt-5 mt-4 border-t border-slate-800/80 space-y-3">
                         <div className="flex items-center justify-between text-[11px] text-slate-400">
-                          <span>{isModuleDone ? 'Conteúdo validado' : 'Pendente de leitura'}</span>
-                          <span className="text-slate-300 font-medium">{module.content.sections.length} seções</span>
+                          <span>
+                            {isModuleDone 
+                              ? 'Conteúdo validado' 
+                              : doneSectionsCount > 0 
+                              ? `Em leitura (${modulePercent}%)` 
+                              : 'Pendente de leitura'}
+                          </span>
+                          <span className={`${isModuleDone ? 'text-emerald-400' : doneSectionsCount > 0 ? 'text-purple-300' : 'text-slate-400'} font-medium`}>
+                            {doneSectionsCount} de {totalSections} seções concluídas
+                          </span>
                         </div>
 
                         <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${
-                              isModuleDone ? 'bg-emerald-500 w-full' : 'bg-purple-600/40 w-1/4'
+                              isModuleDone 
+                                ? 'bg-emerald-500' 
+                                : doneSectionsCount > 0 
+                                ? 'bg-purple-500' 
+                                : 'bg-transparent'
                             }`}
+                            style={{ width: `${modulePercent}%` }}
                           />
                         </div>
 
@@ -1239,7 +1304,7 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                               : 'bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/20'
                           }`}
                         >
-                          <span>{isModuleDone ? 'Rever Módulo' : 'Estudar Módulo'}</span>
+                          <span>{isModuleDone ? 'Rever Módulo' : doneSectionsCount > 0 ? 'Continuar Módulo' : 'Estudar Módulo'}</span>
                           <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                         </button>
                       </div>
@@ -1542,7 +1607,12 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
 
                     <button
                       type="button"
-                      onClick={() => markModuleComplete(course.id, currentModule.id)}
+                      onClick={() => {
+                        const key = `${course.id}_${currentModule.id}`;
+                        const allIndices = Array.from({ length: currentModule.content.sections.length }, (_, i) => i);
+                        updateCompletedSections({ ...completedSections, [key]: allIndices });
+                        markModuleComplete(course.id, currentModule.id);
+                      }}
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                         isCurrentModuleDone
                           ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
@@ -1550,7 +1620,7 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                       }`}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{isCurrentModuleDone ? 'Módulo Concluído' : 'Marcar como Concluído'}</span>
+                      <span>{isCurrentModuleDone ? 'Módulo Concluído' : 'Marcar Módulo como Concluído'}</span>
                     </button>
                   </div>
                 </div>
@@ -1558,8 +1628,8 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                 {/* Conteúdo Completo do Módulo */}
                 <div className="w-full bg-slate-900/40 border border-slate-800/80 rounded-2xl p-6 md:p-8 backdrop-blur-md space-y-6 shadow-xl">
                   
-                  {/* Cabeçalho do Módulo */}
-                  <div className="space-y-2 border-b border-slate-800 pb-4">
+                  {/* Cabeçalho do Módulo com Progresso Real de Seções */}
+                  <div className="space-y-3 border-b border-slate-800 pb-5">
                     <div className="text-xs font-semibold uppercase tracking-wider text-purple-400">
                       Módulo {currentModuleIndex + 1} • {currentModule.estimatedMinutes || 15} minutos estimados
                     </div>
@@ -1567,20 +1637,81 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                       {currentModule.title}
                     </h2>
                     {currentModule.summary && (
-                      <p className="text-sm text-slate-300 font-normal leading-relaxed pt-1">
+                      <p className="text-sm text-slate-300 font-normal leading-relaxed">
                         {currentModule.summary}
                       </p>
                     )}
+
+                    {(() => {
+                      const {
+                        doneSectionsCount: count,
+                        totalSections: totalSecs,
+                        percentage: pct,
+                      } = calculateModuleSectionProgress(
+                        course.id,
+                        currentModule.id,
+                        currentModule.content?.sections?.length || 1,
+                        isCurrentModuleDone,
+                        completedSections
+                      );
+
+                      return (
+                        <div className="pt-2">
+                          <div className="w-full bg-slate-900/60 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div className="flex items-center gap-2">
+                              <BookOpen className="w-4 h-4 text-purple-400" />
+                              <span className="text-slate-300">
+                                Progresso do módulo: <strong className="text-white">{count}</strong> de <strong className="text-white">{totalSecs}</strong> seções concluídas
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3 w-full sm:w-auto">
+                              <div className="w-full sm:w-36 h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full transition-all duration-300 rounded-full ${isCurrentModuleDone ? 'bg-emerald-500' : count > 0 ? 'bg-purple-500' : 'bg-transparent'}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className={`font-bold shrink-0 ${isCurrentModuleDone ? 'text-emerald-400' : count > 0 ? 'text-purple-300' : 'text-slate-400'}`}>
+                                {pct}%
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
-                  {/* Seções Internas */}
+                  {/* Seções Internas com Marcação Individual */}
                   <div className="space-y-6 pt-2">
-                    {currentModule.content.sections.map((section, sIdx) => (
+                    {currentModule.content.sections.map((section, sIdx) => {
+                      const modKey = `${course.id}_${currentModule.id}`;
+                      const doneSecs = isCurrentModuleDone
+                        ? Array.from({ length: currentModule.content.sections.length }, (_, i) => i)
+                        : (completedSections[modKey] || completedSections[currentModule.id] || []);
+                      const isSectionDone = isCurrentModuleDone || doneSecs.includes(sIdx);
+
+                      return (
                       <div key={sIdx} className="space-y-3 pt-4 border-t border-slate-800/60 first:border-t-0 first:pt-0">
-                        <h3 className="text-base font-semibold text-slate-100 flex items-center gap-2">
-                          <ChevronRight className="w-4 h-4 text-purple-400 shrink-0" />
-                          <span>{section.subheading}</span>
-                        </h3>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <h3 className="text-base font-semibold text-slate-100 flex items-center gap-2">
+                            <ChevronRight className="w-4 h-4 text-purple-400 shrink-0" />
+                            <span>{section.subheading}</span>
+                          </h3>
+
+                          <button
+                            type="button"
+                            onClick={() => toggleSectionComplete(currentModule.id, sIdx, currentModule.content.sections.length)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer self-start sm:self-auto ${
+                              isSectionDone
+                                ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
+                                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700'
+                            }`}
+                            title={isSectionDone ? 'Clique para desmarcar seção' : 'Marcar esta seção como lida/concluída'}
+                          >
+                            <CheckCircle2 className={`w-3.5 h-3.5 ${isSectionDone ? 'text-emerald-400' : 'text-slate-500'}`} />
+                            <span>{isSectionDone ? 'Seção Concluída' : 'Marcar Seção como Concluída'}</span>
+                          </button>
+                        </div>
 
                         <div className="space-y-3 text-sm text-slate-300 leading-relaxed font-normal">
                           {section.body.map((p, pIdx) => {
@@ -1623,7 +1754,8 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                           </div>
                         )}
                       </div>
-                    ))}
+                    );
+                    })}
                   </div>
 
                   {/* VÍDEO DE ENCERRAMENTO COM TEMPORIZADOR (MÓDULO 4 / FINAL DO CURSO) */}

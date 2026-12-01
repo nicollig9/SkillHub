@@ -4,6 +4,16 @@ import React, { createContext, useContext, useState, useEffect, useMemo } from '
 import { UserRole, CandidateProfileType, UserAccount, Student, JobVacancy, Badge, Application, GuardrailLog, UserCourseItem } from '@/types';
 import { INITIAL_STUDENT, INITIAL_VAGAS, INITIAL_BADGES, INITIAL_APPLICATIONS, INITIAL_GUARDRAILS_LOGS } from '@/data/mockData';
 import { COURSES, resolveCourseAlias as resolveCourseAliasFromData } from '@/data/coursesData';
+import { calculateCourseProgress, getCourseCompletedModuleIds } from '@/domain/courseProgress';
+import {
+  getStorageItem,
+  getStorageJSON,
+  getStorageKeysByPrefix,
+  removeStorageItem,
+  setStorageItem,
+  setStorageJSON,
+  STORAGE_KEYS,
+} from '@/infrastructure/storage';
 
 function resolveCourseAlias(id: string): string {
   return resolveCourseAliasFromData(id);
@@ -143,9 +153,9 @@ interface AppContextType {
   candidaturasEnviadas: Application[];
 }
 
-const STORAGE_PREFIX = 'skillhub_user_';
-const ACCOUNTS_INDEX_KEY = 'skillhub_registered_accounts';
-const SESSION_KEY = 'skillhub_session';
+const STORAGE_PREFIX = STORAGE_KEYS.USER_PREFIX;
+const ACCOUNTS_INDEX_KEY = STORAGE_KEYS.ACCOUNTS_INDEX;
+const SESSION_KEY = STORAGE_KEYS.SESSION;
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -175,9 +185,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const savedTheme = localStorage.getItem('skillhub_theme') as 'dark' | 'light' | null;
+    const savedTheme = getStorageItem(STORAGE_KEYS.THEME) as 'dark' | 'light' | null;
+    if (typeof document !== 'undefined') {
       const initialTheme = savedTheme === 'light' ? 'light' : 'dark';
       setTheme(initialTheme);
       document.documentElement.setAttribute('data-theme', initialTheme);
@@ -188,79 +197,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         document.documentElement.classList.remove('dark');
         document.documentElement.classList.add('light');
       }
-    } catch {
-      // ignore
     }
   }, []);
 
   useEffect(() => {
-    try {
-      // Invalidação e renovação de cache do localStorage (versão 3 - Reset total de progresso mock)
-      const DATA_VERSION_KEY = 'skillhub_data_version';
-      const CURRENT_DATA_VERSION = '4';
-      const cachedVersion = localStorage.getItem(DATA_VERSION_KEY);
+    // Invalidação e renovação de cache do localStorage (versão 4 - Reset total de progresso mock)
+    const CURRENT_DATA_VERSION = '4';
+    const cachedVersion = getStorageItem(STORAGE_KEYS.DATA_VERSION);
 
-      if (cachedVersion !== CURRENT_DATA_VERSION) {
-        localStorage.setItem(DATA_VERSION_KEY, CURRENT_DATA_VERSION);
-        localStorage.removeItem(SESSION_KEY);
-        const allKeys = Object.keys(localStorage);
-        allKeys.forEach((key) => {
-          if (key.startsWith(STORAGE_PREFIX)) {
-            try {
-              const raw = localStorage.getItem(key);
-              if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed) {
-                  parsed.version = 4;
-                  parsed.completedModules = {};
-                  parsed.quizResults = {};
-                  parsed.cursosInscritos = [];
-                  parsed.badgesConquistadas = [];
-                  parsed.horasEstudadas = 0;
-                  parsed.progressoGeral = 0;
-                  parsed.lastView = 'DASHBOARD';
-                  if (parsed.student) {
-                    parsed.student.badgesEarned = [];
-                  }
-                  localStorage.setItem(key, JSON.stringify(parsed));
-                }
-              }
-            } catch {
-              // ignore
-            }
+    if (cachedVersion !== CURRENT_DATA_VERSION) {
+      setStorageItem(STORAGE_KEYS.DATA_VERSION, CURRENT_DATA_VERSION);
+      removeStorageItem(SESSION_KEY);
+      const allKeys = getStorageKeysByPrefix(STORAGE_PREFIX);
+      allKeys.forEach((key) => {
+        const parsed = getStorageJSON<UserSavedData | null>(key, null);
+        if (parsed) {
+          parsed.version = 4;
+          parsed.completedModules = {};
+          parsed.quizResults = {};
+          parsed.cursosInscritos = [];
+          parsed.badgesConquistadas = [];
+          parsed.horasEstudadas = 0;
+          parsed.progressoGeral = 0;
+          parsed.lastView = 'DASHBOARD';
+          if (parsed.student) {
+            parsed.student.badgesEarned = [];
           }
-        });
-      }
-
-      // Requisito 1: A aplicação deve SEMPRE abrir na tela de login por padrão (sem auto-login silencioso de sessões antigas)
-      localStorage.removeItem(SESSION_KEY);
-      setIsAuthenticated(false);
-      setCurrentUser(null);
-      setCurrentView('LOGIN');
-    } catch {
-      localStorage.removeItem(SESSION_KEY);
-      setIsAuthenticated(false);
-      setCurrentUser(null);
-      setCurrentView('LOGIN');
+          setStorageJSON(key, parsed);
+        }
+      });
     }
+
+    // Requisito 1: A aplicação deve SEMPRE abrir na tela de login por padrão (sem auto-login silencioso de sessões antigas)
+    removeStorageItem(SESSION_KEY);
+    setIsAuthenticated(false);
+    setCurrentUser(null);
+    setCurrentView('LOGIN');
   }, []);
 
   const persistSession = (user: UserAccount) => {
-    try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-    } catch {
-      // The in-memory session remains usable if storage is unavailable.
-    }
+    setStorageJSON(SESSION_KEY, user);
   };
 
   const toggleTheme = () => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      try {
-        localStorage.setItem('skillhub_theme', next);
-      } catch {
-        // ignore
-      }
+      setStorageItem(STORAGE_KEYS.THEME, next);
       document.documentElement.setAttribute('data-theme', next);
       if (next === 'dark') {
         document.documentElement.classList.add('dark');
@@ -351,14 +333,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const course = COURSES.find((c) => c.id === resolvedId || c.id === rawId);
       if (!course) continue;
 
-      const completedInCourse = Array.from(new Set([
-        ...(completedModules[resolvedId] || []),
-        ...(completedModules[rawId] || [])
-      ]));
-      const quizPassed = Boolean(quizResults[resolvedId]?.passed || quizResults[rawId]?.passed);
-      const totalMods = course.modules.length || 1;
-      const progress = quizPassed ? 100 : Math.min(99, Math.round((completedInCourse.length / totalMods) * 100));
-      const isCompleted = quizPassed;
+      const completedInCourse = getCourseCompletedModuleIds(course.id, completedModules);
+      const { percentage: progress, isCompleted } = calculateCourseProgress(
+        course.id,
+        completedModules,
+        quizResults
+      );
 
       list.push({
         id: course.id,
@@ -369,11 +349,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currentModule: completedInCourse.length < course.modules.length 
           ? course.modules[completedInCourse.length]?.title || `Módulo ${completedInCourse.length + 1}`
           : (isCompleted ? 'Curso Concluído' : 'Aguardando Avaliação Final'),
-        progress: isCompleted ? 100 : progress,
+        progress,
         workload: `${course.hours}h`,
         hours: course.hours,
         status: isCompleted ? 'concluido' : 'em_andamento',
-        moduleIndex: Math.min(completedInCourse.length, course.modules.length - 1)
+        moduleIndex: Math.min(completedInCourse.length, Math.max(course.modules.length - 1, 0))
       });
     }
 
@@ -1261,7 +1241,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
-    localStorage.removeItem(SESSION_KEY);
+    removeStorageItem(SESSION_KEY);
     setIsAuthenticated(false);
     setCurrentUser(null);
     setStudent({
