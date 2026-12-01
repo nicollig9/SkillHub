@@ -4,6 +4,47 @@ import React, { createContext, useContext, useState, useEffect, useMemo } from '
 import { UserRole, CandidateProfileType, UserAccount, Student, JobVacancy, Badge, Application, GuardrailLog, UserCourseItem } from '@/types';
 import { INITIAL_STUDENT, INITIAL_VAGAS, INITIAL_BADGES, INITIAL_APPLICATIONS, INITIAL_GUARDRAILS_LOGS } from '@/data/mockData';
 import { COURSES, resolveCourseAlias as resolveCourseAliasFromData } from '@/data/coursesData';
+import { calculateCourseProgress, getCourseCompletedModuleIds } from '@/domain/courseProgress';
+import {
+  calculateBadgeMatchCount,
+  filterVacanciesByBairro,
+  filterVacanciesByProfile,
+  moderateTextAntiHarassment,
+  scanVacancyForAbusiveTerms,
+  validateCnpjFormat,
+} from '@/domain/recruitmentMatching';
+import { buildDemoSessionData } from '@/application/demoSeed';
+import {
+  claimCourseCompletionUseCase,
+  evaluateCourseQuizUseCase,
+} from '@/application/courseActions';
+import {
+  createJobApplicationUseCase,
+  publishVacancyUseCase,
+} from '@/application/recruitmentActions';
+import {
+  buildCandidateRegistration,
+  buildCompanyRegistration,
+  buildNewCandidateSession,
+} from '@/application/authUseCases';
+import {
+  getKnownAccountsFromStorage,
+  loadUserRecord,
+  recordAccountInStorage,
+  resetBadgesState,
+  resetVacanciesState,
+  resolveLoginEmailOrUsername,
+  saveUserRecord,
+} from '@/infrastructure/userStorage';
+import {
+  getStorageItem,
+  getStorageJSON,
+  getStorageKeysByPrefix,
+  removeStorageItem,
+  setStorageItem,
+  setStorageJSON,
+  STORAGE_KEYS,
+} from '@/infrastructure/storage';
 
 function resolveCourseAlias(id: string): string {
   return resolveCourseAliasFromData(id);
@@ -143,9 +184,9 @@ interface AppContextType {
   candidaturasEnviadas: Application[];
 }
 
-const STORAGE_PREFIX = 'skillhub_user_';
-const ACCOUNTS_INDEX_KEY = 'skillhub_registered_accounts';
-const SESSION_KEY = 'skillhub_session';
+const STORAGE_PREFIX = STORAGE_KEYS.USER_PREFIX;
+const ACCOUNTS_INDEX_KEY = STORAGE_KEYS.ACCOUNTS_INDEX;
+const SESSION_KEY = STORAGE_KEYS.SESSION;
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -175,9 +216,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const savedTheme = localStorage.getItem('skillhub_theme') as 'dark' | 'light' | null;
+    const savedTheme = getStorageItem(STORAGE_KEYS.THEME) as 'dark' | 'light' | null;
+    if (typeof document !== 'undefined') {
       const initialTheme = savedTheme === 'light' ? 'light' : 'dark';
       setTheme(initialTheme);
       document.documentElement.setAttribute('data-theme', initialTheme);
@@ -188,79 +228,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         document.documentElement.classList.remove('dark');
         document.documentElement.classList.add('light');
       }
-    } catch {
-      // ignore
     }
   }, []);
 
   useEffect(() => {
-    try {
-      // Invalidação e renovação de cache do localStorage (versão 3 - Reset total de progresso mock)
-      const DATA_VERSION_KEY = 'skillhub_data_version';
-      const CURRENT_DATA_VERSION = '4';
-      const cachedVersion = localStorage.getItem(DATA_VERSION_KEY);
+    // Invalidação e renovação de cache do localStorage (versão 4 - Reset total de progresso mock)
+    const CURRENT_DATA_VERSION = '4';
+    const cachedVersion = getStorageItem(STORAGE_KEYS.DATA_VERSION);
 
-      if (cachedVersion !== CURRENT_DATA_VERSION) {
-        localStorage.setItem(DATA_VERSION_KEY, CURRENT_DATA_VERSION);
-        localStorage.removeItem(SESSION_KEY);
-        const allKeys = Object.keys(localStorage);
-        allKeys.forEach((key) => {
-          if (key.startsWith(STORAGE_PREFIX)) {
-            try {
-              const raw = localStorage.getItem(key);
-              if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed) {
-                  parsed.version = 4;
-                  parsed.completedModules = {};
-                  parsed.quizResults = {};
-                  parsed.cursosInscritos = [];
-                  parsed.badgesConquistadas = [];
-                  parsed.horasEstudadas = 0;
-                  parsed.progressoGeral = 0;
-                  parsed.lastView = 'DASHBOARD';
-                  if (parsed.student) {
-                    parsed.student.badgesEarned = [];
-                  }
-                  localStorage.setItem(key, JSON.stringify(parsed));
-                }
-              }
-            } catch {
-              // ignore
-            }
+    if (cachedVersion !== CURRENT_DATA_VERSION) {
+      setStorageItem(STORAGE_KEYS.DATA_VERSION, CURRENT_DATA_VERSION);
+      removeStorageItem(SESSION_KEY);
+      const allKeys = getStorageKeysByPrefix(STORAGE_PREFIX);
+      allKeys.forEach((key) => {
+        const parsed = getStorageJSON<UserSavedData | null>(key, null);
+        if (parsed) {
+          parsed.version = 4;
+          parsed.completedModules = {};
+          parsed.quizResults = {};
+          parsed.cursosInscritos = [];
+          parsed.badgesConquistadas = [];
+          parsed.horasEstudadas = 0;
+          parsed.progressoGeral = 0;
+          parsed.lastView = 'DASHBOARD';
+          if (parsed.student) {
+            parsed.student.badgesEarned = [];
           }
-        });
-      }
-
-      // Requisito 1: A aplicação deve SEMPRE abrir na tela de login por padrão (sem auto-login silencioso de sessões antigas)
-      localStorage.removeItem(SESSION_KEY);
-      setIsAuthenticated(false);
-      setCurrentUser(null);
-      setCurrentView('LOGIN');
-    } catch {
-      localStorage.removeItem(SESSION_KEY);
-      setIsAuthenticated(false);
-      setCurrentUser(null);
-      setCurrentView('LOGIN');
+          setStorageJSON(key, parsed);
+        }
+      });
     }
+
+    // Requisito 1: A aplicação deve SEMPRE abrir na tela de login por padrão (sem auto-login silencioso de sessões antigas)
+    removeStorageItem(SESSION_KEY);
+    setIsAuthenticated(false);
+    setCurrentUser(null);
+    setCurrentView('LOGIN');
   }, []);
 
   const persistSession = (user: UserAccount) => {
-    try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-    } catch {
-      // The in-memory session remains usable if storage is unavailable.
-    }
+    setStorageJSON(SESSION_KEY, user);
   };
 
   const toggleTheme = () => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      try {
-        localStorage.setItem('skillhub_theme', next);
-      } catch {
-        // ignore
-      }
+      setStorageItem(STORAGE_KEYS.THEME, next);
       document.documentElement.setAttribute('data-theme', next);
       if (next === 'dark') {
         document.documentElement.classList.add('dark');
@@ -299,34 +312,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Helper para salvar conta no índice de contas locais
   const recordAccountInIndex = (email: string, nome: string, profileType: CandidateProfileType, username?: string) => {
-    if (typeof window === 'undefined' || !email) return;
-    try {
-      const raw = localStorage.getItem(ACCOUNTS_INDEX_KEY);
-      let list: { email: string; nome: string; username?: string; profileType: CandidateProfileType; date: string }[] = raw ? JSON.parse(raw) : [];
-      const cleanEmail = email.toLowerCase().trim();
-      const cleanUser = username?.toLowerCase().trim();
-      list = list.filter((a) => a.email.toLowerCase().trim() !== cleanEmail && (!cleanUser || a.username?.toLowerCase().trim() !== cleanUser));
-      list.unshift({
-        email: cleanEmail,
-        nome,
-        username: cleanUser,
-        profileType,
-        date: new Date().toLocaleDateString('pt-BR')
-      });
-      localStorage.setItem(ACCOUNTS_INDEX_KEY, JSON.stringify(list.slice(0, 10)));
-    } catch (e) {
-      console.error('Erro ao indexar conta:', e);
-    }
+    recordAccountInStorage(email, nome, profileType, username);
   };
 
   const getKnownAccounts = () => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const raw = localStorage.getItem(ACCOUNTS_INDEX_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
+    return getKnownAccountsFromStorage();
   };
 
   // =========================================================================
@@ -351,14 +341,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const course = COURSES.find((c) => c.id === resolvedId || c.id === rawId);
       if (!course) continue;
 
-      const completedInCourse = Array.from(new Set([
-        ...(completedModules[resolvedId] || []),
-        ...(completedModules[rawId] || [])
-      ]));
-      const quizPassed = Boolean(quizResults[resolvedId]?.passed || quizResults[rawId]?.passed);
-      const totalMods = course.modules.length || 1;
-      const progress = quizPassed ? 100 : Math.min(99, Math.round((completedInCourse.length / totalMods) * 100));
-      const isCompleted = quizPassed;
+      const completedInCourse = getCourseCompletedModuleIds(course.id, completedModules);
+      const { percentage: progress, isCompleted } = calculateCourseProgress(
+        course.id,
+        completedModules,
+        quizResults
+      );
 
       list.push({
         id: course.id,
@@ -369,11 +357,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currentModule: completedInCourse.length < course.modules.length 
           ? course.modules[completedInCourse.length]?.title || `Módulo ${completedInCourse.length + 1}`
           : (isCompleted ? 'Curso Concluído' : 'Aguardando Avaliação Final'),
-        progress: isCompleted ? 100 : progress,
+        progress,
         workload: `${course.hours}h`,
         hours: course.hours,
         status: isCompleted ? 'concluido' : 'em_andamento',
-        moduleIndex: Math.min(completedInCourse.length, course.modules.length - 1)
+        moduleIndex: Math.min(completedInCourse.length, Math.max(course.modules.length - 1, 0))
       });
     }
 
@@ -419,8 +407,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return;
     if (isAuthenticated && currentUser && currentUser.email && currentUser.email !== 'demo@skillhub.com.br' && currentUser.role === 'ALUNO') {
       const cleanEmail = currentUser.email.toLowerCase().trim();
-      const storageKey = `${STORAGE_PREFIX}${cleanEmail}`;
-      const dataToSave: UserSavedData = {
+      saveUserRecord(cleanEmail, {
         student,
         completedModules,
         quizResults,
@@ -429,14 +416,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectedCourseId,
         activeModuleIndex,
         candidateProfileType,
-        currentUser: currentUser ? {
+        currentUser: {
           ...currentUser,
           cursosInscritos,
           badgesConquistadas,
           horasEstudadas,
           progressoGeral,
           candidaturasEnviadas
-        } : null,
+        },
         cursosInscritos,
         badgesConquistadas,
         horasEstudadas,
@@ -445,13 +432,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastView: currentView === 'LOGIN' ? 'DASHBOARD' : currentView,
         version: 2,
         savedAt: new Date().toISOString()
-      };
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(dataToSave));
-        recordAccountInIndex(cleanEmail, student.nome, candidateProfileType);
-      } catch (err) {
-        console.error('Erro ao persistir progresso do usuário:', err);
-      }
+      });
+      recordAccountInIndex(cleanEmail, student.nome, candidateProfileType);
     }
   }, [
     isAuthenticated,
@@ -502,168 +484,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const submitCourseQuiz = (courseId: string, scorePercentage: number, userAnswers: number[]): boolean => {
-    const resolvedId = resolveCourseAlias(courseId);
-    const course = COURSES.find((c) => c.id === resolvedId || c.id === courseId);
-    if (!course) return false;
+    const outcome = evaluateCourseQuizUseCase({
+      courseId,
+      scorePercentage,
+      userAnswers,
+      student,
+      badges,
+      completedModules,
+      quizResults,
+    });
+    if (!outcome.found) return false;
 
-    const passed = scorePercentage >= 70;
-    const now = new Date().toLocaleDateString('pt-BR');
-
-    setQuizResults((prev) => ({
-      ...prev,
-      [courseId]: {
-        score: scorePercentage,
-        passed,
-        answers: userAnswers,
-        date: now
-      }
-    }));
-
-    if (passed) {
-      // Emitir Badge respeitando o Guardrail de 70%
-      const badgeCode = `SKILL-PR-2026-${Math.floor(1000 + Math.random() * 9000)}Z`;
-      
-      setBadges((prev) =>
-        prev.map((b) =>
-          b.title.toLowerCase().includes(course.badgeName.toLowerCase()) || b.id.includes(course.badgeCategory.toLowerCase())
-            ? { ...b, dateEarned: now, score: scorePercentage, codeVerificador: badgeCode }
-            : b
-        )
-      );
-
-      setStudent((prev) => {
-        const alreadyHas = prev.badgesEarned.some((b) => b.badgeId.includes(course.badgeCategory.toLowerCase()));
-        if (!alreadyHas) {
-          return {
-            ...prev,
-            badgesEarned: [
-              ...prev.badgesEarned,
-              {
-                badgeId: 'badge-' + course.badgeCategory.toLowerCase(),
-                date: now,
-                score: scorePercentage,
-                code: badgeCode
-              }
-            ]
-          };
-        }
-        return prev;
-      });
-
-      // Registrar no log de auditoria de Guardrails
-      const newLog: GuardrailLog = {
-        id: 'glog-' + Date.now(),
-        timestamp: `${now} ${new Date().toLocaleTimeString('pt-BR')}`,
-        type: 'BADGE_INTEGRITY',
-        status: 'ALLOWED',
-        details: `Badge "${course.badgeName}" emitida com sucesso para o Aluno ${student.nome}. Nota: ${scorePercentage}% (Critério mínimo atendido: >= 70%).`,
-        source: 'Serviço de Gamificação (Next.js Back-End)'
-      };
-      setGuardrailLogs((prev) => [newLog, ...prev]);
-
-      showToast(
-        '🎉 Parabéns! Badge Conquistada!',
-        `Você atingiu ${scorePercentage}% e recebeu o selo oficial: ${course.badgeName}`,
-        'success'
-      );
-      return true;
-    } else {
-      // Bloqueado pelo Guardrail
-      const newLog: GuardrailLog = {
-        id: 'glog-' + Date.now(),
-        timestamp: `${now} ${new Date().toLocaleTimeString('pt-BR')}`,
-        type: 'BADGE_INTEGRITY',
-        status: 'BLOCKED',
-        details: `Emissão de Badge para o curso "${course.title}" BLOQUEADA. Nota obtida (${scorePercentage}%) foi inferior ao corte de 70%.`,
-        source: 'Guardrail de Gamificação & Certificação'
-      };
-      setGuardrailLogs((prev) => [newLog, ...prev]);
-
-      showToast(
-        'Nota Insuficiente para Badge',
-        `Você obteve ${scorePercentage}%. A nota mínima de corte é 70%. Revise os módulos e tente novamente!`,
-        'warning'
-      );
-      return false;
+    setCompletedModules(outcome.completedModules);
+    setQuizResults(outcome.quizResults);
+    setBadges(outcome.badges);
+    setStudent(outcome.student);
+    if (outcome.guardrailLog) {
+      setGuardrailLogs((prev) => [outcome.guardrailLog!, ...prev]);
     }
+    if (outcome.toast) {
+      showToast(outcome.toast.title, outcome.toast.message, outcome.toast.type);
+    }
+    return outcome.passed;
   };
 
   const completeCourseAndClaimBadge = (courseId: string): boolean => {
-    const resolvedId = resolveCourseAlias(courseId);
-    const course = COURSES.find((c) => c.id === resolvedId || c.id === courseId) || COURSES[0];
-    if (!course) return false;
-
-    const allModuleIds = course.modules.map((m) => m.id);
-    const now = new Date().toLocaleDateString('pt-BR');
-    const badgeCode = `SKILL-PR-2026-${Math.floor(1000 + Math.random() * 9000)}Z`;
-
-    setCompletedModules((prev) => ({
-      ...prev,
-      [course.id]: allModuleIds
-    }));
-
-    setQuizResults((prev) => ({
-      ...prev,
-      [course.id]: {
-        score: 100,
-        passed: true,
-        answers: course.quiz.map((q) => q.correct),
-        date: now
-      }
-    }));
-
-    setBadges((prev) =>
-      prev.map((b) =>
-        b.title.toLowerCase().includes(course.badgeName.toLowerCase()) || 
-        b.id.includes(course.badgeCategory.toLowerCase()) ||
-        b.title.toLowerCase().includes(course.title.toLowerCase())
-          ? { ...b, dateEarned: now, score: 100, codeVerificador: badgeCode }
-          : b
-      )
-    );
-
-    setStudent((prev) => {
-      const alreadyHas = prev.badgesEarned.some(
-        (b) => b.badgeId === `badge-${course.badgeCategory.toLowerCase()}` || b.badgeId.includes(course.id)
-      );
-      if (!alreadyHas) {
-        return {
-          ...prev,
-          badgesEarned: [
-            ...prev.badgesEarned,
-            {
-              badgeId: `badge-${course.badgeCategory.toLowerCase()}`,
-              date: now,
-              score: 100,
-              code: badgeCode
-            }
-          ]
-        };
-      }
-      return prev;
+    const outcome = claimCourseCompletionUseCase({
+      courseId,
+      student,
+      badges,
+      completedModules,
+      quizResults,
     });
+    if (!outcome.found) return false;
 
-    const newLog: GuardrailLog = {
-      id: 'glog-' + Date.now(),
-      timestamp: `${now} ${new Date().toLocaleTimeString('pt-BR')}`,
-      type: 'BADGE_INTEGRITY',
-      status: 'ALLOWED',
-      details: `Curso "${course.title}" concluído com 100%. Badge "${course.badgeName}" resgatada e validada.`,
-      source: 'Módulo de Visualização de Curso & Gamificação'
-    };
-    setGuardrailLogs((prev) => [newLog, ...prev]);
-
-    showToast(
-      '🎉 Parabéns! Curso Concluído!',
-      `Você concluiu "${course.title}" e resgatou sua Badge Oficial: "${course.badgeName}"!`,
-      'success'
-    );
-
+    setCompletedModules(outcome.completedModules);
+    setQuizResults(outcome.quizResults);
+    setBadges(outcome.badges);
+    setStudent(outcome.student);
+    if (outcome.guardrailLog) {
+      setGuardrailLogs((prev) => [outcome.guardrailLog!, ...prev]);
+    }
+    if (outcome.toast) {
+      showToast(outcome.toast.title, outcome.toast.message, outcome.toast.type);
+    }
     return true;
   };
 
   const applyToJob = (
-    vagaId: number,
+    vagaId: number, 
     details?: {
       curriculoTipo?: 'PDF_ANEXADO' | 'DOCUMENTO' | 'CURRICULO_SKILLHUB';
       curriculoNomeArquivo?: string;
@@ -671,194 +540,89 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       respostasTriagem?: { pergunta: string; resposta: string }[];
     }
   ) => {
-    const vaga = vagas.find((v) => v.id === vagaId);
-    if (!vaga) return { success: false, message: 'Vaga não encontrada.' };
-
-    const alreadyApplied = applications.some((a) => a.idVaga === vagaId && a.idAluno === student.id);
-    if (alreadyApplied) {
-      return { success: false, message: 'Você já se candidatou para esta vaga anteriormente.' };
+    const outcome = createJobApplicationUseCase({
+      vagaId,
+      vagas,
+      applications,
+      student,
+      details,
+    });
+    if (!outcome.success) {
+      return { success: false, message: outcome.message };
     }
 
-    // Calcular match de badges
-    const userBadgeIds = student.badgesEarned.map((b) => b.badgeId);
-    const badgesCompativeis = vaga.badgesRequeridas.filter((req) =>
-      userBadgeIds.some((ub) => req.includes(ub.replace('badge-', '')) || ub.includes(req.replace('badge-', '')))
-    ).length;
+    if (outcome.newApplication) {
+      setApplications((prev) => [outcome.newApplication!, ...prev]);
+    }
+    if (outcome.updatedVagas) {
+      setVagas(outcome.updatedVagas);
+    }
+    if (outcome.guardrailLog) {
+      setGuardrailLogs((prev) => [outcome.guardrailLog!, ...prev]);
+    }
 
-    const protocolCode = `#CAND-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-
-    const newApp: Application = {
-      id: Date.now(),
-      protocolo: protocolCode,
-      idVaga: vaga.id,
-      vagaTitulo: vaga.titulo,
-      empresaNome: vaga.empresaNome,
-      bairroVaga: vaga.bairro,
-      idAluno: student.id,
-      alunoNome: student.nome,
-      alunoBairro: student.endereco.bairro,
-      dataCandidatura: new Date().toLocaleString('pt-BR'),
-      status: 'EM_ANALISE',
-      badgesCompatíveis: badgesCompativeis,
-      totalBadgesRequeridas: vaga.badgesRequeridas.length,
-      lgpdDadosLiberados: true,
-      curriculoTipo: details?.curriculoTipo || 'CURRICULO_SKILLHUB',
-      curriculoNomeArquivo: details?.curriculoNomeArquivo,
-      cartaApresentacao: details?.cartaApresentacao,
-      respostasTriagem: details?.respostasTriagem
-    };
-
-    setApplications((prev) => [newApp, ...prev]);
-    setVagas((prev) =>
-      prev.map((v) => (v.id === vagaId ? { ...v, candidatosInscritos: v.candidatosInscritos + 1, jaCandidatou: true } : v))
-    );
-
-    // Registrar log de liberação consentida de dados (LGPD)
-    const newLog: GuardrailLog = {
-      id: 'glog-' + Date.now(),
-      timestamp: new Date().toLocaleString('pt-BR'),
-      type: 'LGPD_MASK',
-      status: 'ALLOWED',
-      details: `Consentimento LGPD [${protocolCode}]: Aluno #${student.id} candidatou-se à vaga #${vaga.id} (${vaga.empresaNome}). Dados e currículo liberados exclusivamente para o RH.`,
-      source: 'Módulo de Candidaturas (Candidaturas Table)'
-    };
-    setGuardrailLogs((prev) => [newLog, ...prev]);
-
+    const vaga = vagas.find((v) => v.id === vagaId);
     showToast(
       'Candidatura Protocolada!',
-      `Protocolo ${protocolCode} emitido para ${vaga.titulo} na ${vaga.empresaNome}.`,
+      `Protocolo ${outcome.protocolo} emitido para ${vaga?.titulo || 'Vaga'} na ${vaga?.empresaNome || 'Empresa'}.`,
       'success'
     );
 
-    return { success: true, message: 'Candidatura realizada com sucesso!', protocolo: protocolCode };
+    return { success: true, message: outcome.message, protocolo: outcome.protocolo };
   };
 
   const addNewVacancy = (vagaData: Omit<JobVacancy, 'id' | 'dataCriacao' | 'candidatosInscritos' | 'empresaValidadaCnpj'>) => {
-    const termosAbusivos = [
-      'taxa', 'pagamento', 'pagar', 'comprar apostila', 'curso obrigatorio', 
-      'modulo pago', 'investimento inicial', 'custo de matricula', 'taxa de inscricao'
-    ];
+    const outcome = publishVacancyUseCase(vagaData);
+    setGuardrailLogs((prev) => [outcome.guardrailLog, ...prev]);
 
-    const textoCompleto = `${vagaData.titulo} ${vagaData.descricao}`.toLowerCase();
-    const termoEncontrado = termosAbusivos.find((t) => textoCompleto.includes(t));
-
-    if (termoEncontrado) {
-      const blockedLog: GuardrailLog = {
-        id: 'glog-' + Date.now(),
-        timestamp: new Date().toLocaleString('pt-BR'),
-        type: 'ANTI_FRAUD_SCAN',
-        status: 'BLOCKED',
-        details: `Publicação de vaga BLOQUEADA: Detectada menção a cobrança/termo abusivo: "${termoEncontrado}". A plataforma proíbe qualquer cobrança de taxas a jovens aprendizes.`,
-        source: 'Algoritmo de Varredura Anti-Fraude'
-      };
-      setGuardrailLogs((prev) => [blockedLog, ...prev]);
-
+    if (!outcome.success) {
       showToast(
         '⚠️ Publicação Bloqueada pelo Guardrail Anti-Fraude',
-        `A vaga contém o termo restrito "${termoEncontrado}". Vagas para jovens aprendizes não podem exigir pagamentos.`,
+        outcome.message,
         'error'
       );
-
       return {
         success: false,
-        message: `Vaga bloqueada: Termo indevido "${termoEncontrado}" detectado.`,
-        blockedReason: `A legislação trabalhista e os Guardrails do SkillHub proíbem cobrança de taxas em vagas de aprendizagem.`
+        message: outcome.message,
+        blockedReason: outcome.blockedReason,
       };
     }
 
-    const newVaga: JobVacancy = {
-      ...vagaData,
-      id: Date.now(),
-      dataCriacao: new Date().toLocaleDateString('pt-BR'),
-      candidatosInscritos: 0,
-      empresaValidadaCnpj: true,
-      jaCandidatou: false
-    };
-
-    setVagas((prev) => [newVaga, ...prev]);
-
-    const approvedLog: GuardrailLog = {
-      id: 'glog-' + Date.now(),
-      timestamp: new Date().toLocaleString('pt-BR'),
-      type: 'CNPJ_VALIDATION',
-      status: 'ALLOWED',
-      details: `Vaga "${vagaData.titulo}" publicada pela empresa ${vagaData.empresaNome} após aprovação nos filtros de conformidade e integridade.`,
-      source: 'Módulo de Vagas (Web API .NET)'
-    };
-    setGuardrailLogs((prev) => [approvedLog, ...prev]);
-
+    if (outcome.newVacancy) {
+      setVagas((prev) => [outcome.newVacancy!, ...prev]);
+    }
     showToast('Vaga Publicada!', `A vaga foi cadastrada com sucesso e está visível para candidatos no mapa.`, 'success');
-    return { success: true, message: 'Vaga publicada com sucesso!' };
+    return { success: true, message: outcome.message };
   };
 
   const testAntiHarassment = (text: string) => {
-    const offensiveWords = [
-      'idiota', 'burro', 'incompetente', 'lixo', 'assédio', 'gostosa', 'safado', 'dinheiro fácil', 'senha'
-    ];
-    const words = text.toLowerCase().split(/\s+/);
-    const flagged = offensiveWords.filter((w) => words.some((inputWord) => inputWord.includes(w)));
-    
-    let sanitized = text;
-    flagged.forEach((f) => {
-      const reg = new RegExp(f, 'gi');
-      sanitized = sanitized.replace(reg, '***[CONTEÚDO BLOQUEADO]***');
-    });
+    const result = moderateTextAntiHarassment(text);
 
-    if (flagged.length > 0) {
+    if (!result.safe) {
       const log: GuardrailLog = {
         id: 'glog-' + Date.now(),
         timestamp: new Date().toLocaleString('pt-BR'),
         type: 'ANTI_HARASSMENT',
         status: 'BLOCKED',
-        details: `Filtro de moderação bloqueou termos impróprios: ${flagged.join(', ')}. Texto higienizado automaticamente.`,
+        details: `Filtro de moderação bloqueou termos impróprios: ${result.flaggedTerms.join(', ')}. Texto higienizado automaticamente.`,
         source: 'Serviço de Moderação em Tempo Real'
       };
       setGuardrailLogs((prev) => [log, ...prev]);
     }
 
-    return {
-      safe: flagged.length === 0,
-      flaggedTerms: flagged,
-      sanitized
-    };
+    return result;
   };
 
   const testCnpjValidation = (cnpj: string) => {
-    const clean = cnpj.replace(/\D/g, '');
-    if (clean.length !== 14) {
-      return { valid: false, companyName: undefined, status: 'CNPJ com tamanho inválido (necessário 14 dígitos)' };
-    }
-    return {
-      valid: true,
-      companyName: 'Organização Curitiba Parceira LTDA',
-      status: 'REGULAR / ATIVO NA RECEITA FEDERAL'
-    };
+    return validateCnpjFormat(cnpj);
   };
 
   const filterVagasByBairro = (bairro: string) => {
-    if (!bairro || bairro === 'TODOS') return vagas;
-    return vagas.filter((v) => v.bairro.toLowerCase() === bairro.toLowerCase());
+    return filterVacanciesByBairro(vagas, bairro);
   };
 
   const filterVagasByProfile = (profile?: CandidateProfileType, bairro?: string) => {
-    const prof = profile || candidateProfileType;
-    let list = [...vagas];
-
-    if (prof === 'ESTAGIARIO') {
-      list = list.filter((v) => v.tipoVaga === 'Estagiário');
-    } else if (prof === 'JOVEM_APRENDIZ') {
-      list = list.filter((v) => v.tipoVaga === 'Jovem Aprendiz');
-    } else if (prof === 'PRIMEIRO_EMPREGO') {
-      list = list.filter((v) => v.tipoVaga === 'Primeiro Emprego' || v.tipoVaga === 'Jovem Aprendiz');
-    } else if (prof === 'ESTUDANTE') {
-      list = list.filter((v) => v.tipoVaga === 'Estudante' || v.tipoVaga === 'Estagiário' || v.tipoVaga === 'Jovem Aprendiz');
-    }
-
-    if (bairro && bairro !== 'TODOS') {
-      list = list.filter((v) => v.bairro.toLowerCase() === bairro.toLowerCase());
-    }
-
-    return list;
+    return filterVacanciesByProfile(vagas, profile || candidateProfileType, bairro);
   };
 
   // LOGIN DO USUÁRIO COM RETOMADA DE ONDE PAROU
@@ -868,43 +632,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     if (isDemo) {
       setCandidateProfileType(profileType);
-      const isCompany = targetRole === 'RECRUTADOR';
-      const demoAccount: UserAccount = {
-        id: isCompany ? 'emp-demo' : 'usr-demo',
-        nome: isCompany ? 'Empresa Parceira (Demonstração)' : `Visitante (Demonstração - ${profileType === 'ESTAGIARIO' ? 'Estagiário' : profileType === 'PRIMEIRO_EMPREGO' ? '1º Emprego' : 'Jovem Aprendiz'})`,
-        email: isCompany ? 'rh.demo@empresa.com.br' : 'demo@skillhub.com.br',
-        role: targetRole,
-        profileType: profileType,
-        bairro: isCompany ? 'Centro' : 'Boqueirão',
-        cidade: 'Curitiba',
-        cpfOrCnpjMasked: isCompany ? '12.345.678/0001-90' : '***.***.***-**',
-        avatarInitials: isCompany ? 'RH' : 'DM',
-        idade: isCompany ? 35 : 17,
-        menorDeIdade: !isCompany,
-        isDemo: true
-      };
-      persistSession(demoAccount);
-      setCurrentUser(demoAccount);
-      if (isCompany) {
-        setCurrentView('RECRUTADOR_RH');
-      } else {
-        setCompletedModules({});
-        setQuizResults({});
-        setApplications([]);
-        setBadges(INITIAL_BADGES.map((b) => ({ ...b, dateEarned: undefined, score: undefined, codeVerificador: undefined })));
-        setVagas(INITIAL_VAGAS.map((v) => ({ ...v, jaCandidatou: false })));
-        setStudent({
-          ...INITIAL_STUDENT,
-          id: 9999,
-          nome: 'Visitante (Demonstração)',
-          email: 'demo@skillhub.com.br',
-          profileType: profileType,
-          badgesEarned: [],
-          bio: 'Navegação demonstrativa do SkillHub em Curitiba/PR.',
-        });
-        setCurrentView('DASHBOARD');
-      }
-      showToast('Modo Demonstração Ativado', `Você está navegando como ${isCompany ? 'Empresa / Recrutador RH' : 'Candidato'} com guias de funcionalidades ativados.`, 'info');
+      const demo = buildDemoSessionData(targetRole, profileType, name);
+      persistSession(demo.account);
+      setCurrentUser(demo.account);
+      setCompletedModules(demo.completedModules);
+      setQuizResults(demo.quizResults);
+      setApplications(demo.applications);
+      setBadges(demo.badges);
+      setVagas(demo.vagas);
+      setStudent(demo.student);
+      setSelectedCourseId(demo.selectedCourseId);
+      setActiveModuleIndex(0);
+      setCurrentView(targetRole === 'RECRUTADOR' ? 'RECRUTADOR_RH' : 'DASHBOARD');
+      showToast('Modo Demonstração Ativado', demo.toastMessage, 'info');
       return;
     }
 
@@ -931,32 +671,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     // CANDIDATO (ALUNO): VERIFICA SE JÁ EXISTE CONTA SALVA NO DISPOSITIVO
-    let cleanEmail = (email || '').toLowerCase().trim();
-    if (!cleanEmail.includes('@') && typeof window !== 'undefined') {
-      try {
-        const rawAccounts = localStorage.getItem(ACCOUNTS_INDEX_KEY);
-        if (rawAccounts) {
-          const accs = JSON.parse(rawAccounts) as { email: string; username?: string }[];
-          const match = accs.find((a) => (a.username && a.username.toLowerCase() === cleanEmail) || a.email.split('@')[0].toLowerCase() === cleanEmail);
-          if (match) {
-            cleanEmail = match.email;
-          }
-        }
-      } catch {}
-    }
-    const storageKey = `${STORAGE_PREFIX}${cleanEmail}`;
-    let savedData: UserSavedData | null = null;
-
-    if (typeof window !== 'undefined' && cleanEmail) {
-      try {
-        const raw = localStorage.getItem(storageKey);
-        if (raw) {
-          savedData = JSON.parse(raw);
-        }
-      } catch (e) {
-        console.error('Erro ao ler dados salvos:', e);
-      }
-    }
+    const cleanEmail = resolveLoginEmailOrUsername(email || '');
+    const savedData = cleanEmail ? loadUserRecord(cleanEmail) : null;
 
     if (savedData && savedData.student) {
       // CONTA EXISTENTE: RESTAURA EXATAMENTE DE ONDE A PESSOA PAROU!
@@ -998,7 +714,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const totalSelos = (savedData.student.badgesEarned || []).length;
       const totalApps = (savedData.applications || []).length;
 
-      const nextView = savedData.lastView && savedData.lastView !== 'LOGIN' ? savedData.lastView : 'DASHBOARD';
+      const nextView = (savedData.lastView && savedData.lastView !== 'LOGIN' ? savedData.lastView : 'DASHBOARD') as AppView;
       setCurrentView(nextView);
 
       showToast(
@@ -1008,72 +724,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
     } else {
       // CONTA NOVA / PRIMEIRO LOGIN: COMEÇA DO ZERO ABSOLUTO
-      const userName = name || (cleanEmail ? cleanEmail.split('@')[0] : 'Candidato(a)');
-      const initials = userName.split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
+      const { account: newAccount, student: newStudent, initialRecord } = buildNewCandidateSession({
+        email: cleanEmail,
+        profileType,
+        name,
+      });
 
-      const newAccount: UserAccount = {
-        id: 'usr-' + Date.now(),
-        nome: userName,
-        email: cleanEmail || 'candidato@email.com',
-        role: 'ALUNO',
-        profileType: profileType,
-        bairro: 'Boqueirão',
-        cidade: 'Curitiba',
-        cpfOrCnpjMasked: '***.***.***-**',
-        avatarInitials: initials,
-        idade: 17,
-        menorDeIdade: true
-      };
       persistSession(newAccount);
-
-      const newStudent: Student = {
-        ...INITIAL_STUDENT,
-        id: Date.now(),
-        nome: userName,
-        email: cleanEmail || 'candidato@email.com',
-        profileType: profileType,
-        badgesEarned: [],
-        bio: `Estudante e candidato(a) no SkillHub em Curitiba/PR. Perfil: ${profileType}.`,
-        endereco: {
-          ...INITIAL_STUDENT.endereco,
-          bairro: 'Boqueirão'
-        }
-      };
-
       setCandidateProfileType(profileType);
       setCurrentUser(newAccount);
       setCompletedModules({});
       setQuizResults({});
       setApplications([]);
-      setBadges(INITIAL_BADGES.map((b) => ({ ...b, dateEarned: undefined, score: undefined, codeVerificador: undefined })));
-      setVagas(INITIAL_VAGAS.map((v) => ({ ...v, jaCandidatou: false })));
+      setBadges(resetBadgesState());
+      setVagas(resetVacanciesState());
       setStudent(newStudent);
 
-      if (typeof window !== 'undefined' && cleanEmail) {
-        try {
-          const initialRecord: UserSavedData = {
-            student: newStudent,
-            completedModules: {},
-            quizResults: {},
-            badges: INITIAL_BADGES.map((b) => ({ ...b, dateEarned: undefined, score: undefined, codeVerificador: undefined })),
-            applications: [],
-            selectedCourseId: 'curso-jovem-aprendiz-avancado',
-            activeModuleIndex: 0,
-            candidateProfileType: profileType,
-            currentUser: newAccount,
-            lastView: 'DASHBOARD',
-            version: 2,
-        savedAt: new Date().toISOString()
-          };
-          localStorage.setItem(storageKey, JSON.stringify(initialRecord));
-          recordAccountInIndex(cleanEmail, userName, profileType);
-        } catch (e) {
-          console.error(e);
-        }
+      if (cleanEmail) {
+        saveUserRecord(cleanEmail, initialRecord);
+        recordAccountInIndex(cleanEmail, newAccount.nome, profileType);
       }
 
       setCurrentView('DASHBOARD');
-      showToast('Bem-vindo(a) ao SkillHub!', `Conta criada para ${userName}. Seu progresso será salvo automaticamente!`, 'success');
+      showToast('Bem-vindo(a) ao SkillHub!', `Conta criada para ${newAccount.nome}. Seu progresso será salvo automaticamente!`, 'success');
     }
   };
 
@@ -1093,106 +766,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRole('ALUNO');
     setCandidateProfileType(data.profileType);
 
-    const cleanEmail = data.email.toLowerCase().trim();
-    const cleanUsername = (data.username || cleanEmail.split('@')[0]).toLowerCase().trim();
-    const initials = data.nome.split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
-    const cleanCpf = data.cpf.replace(/\D/g, '');
-    const maskedCpf = cleanCpf.length === 11 
-      ? `***.${cleanCpf.slice(3, 6)}.${cleanCpf.slice(6, 9)}-**`
-      : '***.482.919-**';
+    const { cleanEmail, cleanUsername, account, student: newStudent, initialRecord, minorLog } =
+      buildCandidateRegistration(data);
 
-    const isMinor = (data.idade !== undefined && data.idade < 18) || (data.dataNascimento ? new Date().getFullYear() - new Date(data.dataNascimento).getFullYear() < 18 : true);
-
-    const account: UserAccount = {
-      id: 'cand-' + Date.now(),
-      nome: data.nome,
-      username: cleanUsername,
-      email: cleanEmail,
-      role: 'ALUNO',
-      profileType: data.profileType,
-      bairro: data.bairro || 'Boqueirão',
-      cidade: 'Curitiba',
-      cpfOrCnpjMasked: maskedCpf,
-      avatarInitials: initials,
-      idade: data.idade || 17,
-      menorDeIdade: isMinor,
-      responsavelLegal: data.responsavelLegal,
-      matriculaEscolar: data.matriculaEscolar,
-      cursosInscritos: [],
-      badgesConquistadas: [],
-      horasEstudadas: 0,
-      progressoGeral: 0,
-      candidaturasEnviadas: []
-    };
     persistSession(account);
-
-    const newStudent: Student = {
-      ...INITIAL_STUDENT,
-      id: Date.now(),
-      nome: data.nome,
-      email: cleanEmail,
-      profileType: data.profileType,
-      cpfMasked: maskedCpf,
-      idade: data.idade || 17,
-      badgesEarned: [],
-      escolaridade: data.matriculaEscolar?.cursoOuSerie || 'Ensino Médio Regular',
-      turnoEscola: data.matriculaEscolar?.turno || 'Manhã',
-      bio: `Estudante e candidato(a) no SkillHub em Curitiba/PR. Perfil: ${data.profileType}.`,
-      endereco: {
-        ...INITIAL_STUDENT.endereco,
-        bairro: data.bairro || 'Boqueirão'
-      }
-    };
-
     setCurrentUser(account);
     setCompletedModules({});
     setQuizResults({});
     setApplications([]);
-    setBadges(INITIAL_BADGES.map((b) => ({ ...b, dateEarned: undefined, score: undefined, codeVerificador: undefined })));
-    setVagas(INITIAL_VAGAS.map((v) => ({ ...v, jaCandidatou: false })));
+    setBadges(resetBadgesState());
+    setVagas(resetVacanciesState());
     setStudent(newStudent);
 
-    // Salvar imediatamente no LocalStorage
-    if (typeof window !== 'undefined' && cleanEmail) {
-      try {
-        const storageKey = `${STORAGE_PREFIX}${cleanEmail}`;
-        const initialRecord: UserSavedData = {
-          student: newStudent,
-          completedModules: {},
-          quizResults: {},
-          badges: INITIAL_BADGES.map((b) => ({ ...b, dateEarned: undefined, score: undefined, codeVerificador: undefined })),
-          applications: [],
-          selectedCourseId: 'curso-jovem-aprendiz-avancado',
-          activeModuleIndex: 0,
-          candidateProfileType: data.profileType,
-          currentUser: account,
-          cursosInscritos: [],
-          badgesConquistadas: [],
-          horasEstudadas: 0,
-          progressoGeral: 0,
-          candidaturasEnviadas: [],
-          lastView: 'DASHBOARD',
-          version: 2,
-        savedAt: new Date().toISOString()
-        };
-        localStorage.setItem(storageKey, JSON.stringify(initialRecord));
-        recordAccountInIndex(cleanEmail, data.nome, data.profileType, cleanUsername);
-      } catch (e) {
-        console.error('Erro ao salvar registro de cadastro:', e);
-      }
+    if (cleanEmail) {
+      saveUserRecord(cleanEmail, initialRecord);
+      recordAccountInIndex(cleanEmail, data.nome, data.profileType, cleanUsername);
     }
 
-    // Log de auditoria LGPD se menor
-    if (isMinor) {
-      const log: GuardrailLog = {
-        id: 'glog-' + Date.now(),
-        timestamp: new Date().toLocaleString('pt-BR'),
-        type: 'LGPD_MASK',
-        status: 'PROTECTED',
-        details: `Cadastro de menor de 18 anos protegido. Responsável Legal: ${data.responsavelLegal?.nome || 'Validado'}. Autorização registrada conforme LGPD e Lei do Menor.`,
-        source: 'Módulo de Cadastro de Menores'
-      };
-      setGuardrailLogs((prev) => [log, ...prev]);
+    if (minorLog) {
+      setGuardrailLogs((prev) => [minorLog, ...prev]);
     }
 
     setCurrentView('DASHBOARD');
@@ -1215,53 +807,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsAuthenticated(true);
     setRole('RECRUTADOR');
 
-    const cleanCnpj = data.cnpj.replace(/\D/g, '');
-    const maskedCnpj = cleanCnpj.length === 14 
-      ? `${cleanCnpj.slice(0, 2)}.${cleanCnpj.slice(2, 5)}.${cleanCnpj.slice(5, 8)}/${cleanCnpj.slice(8, 12)}-${cleanCnpj.slice(12, 14)}`
-      : '12.345.678/0001-90';
-
-    const account: UserAccount = {
-      id: 'emp-' + Date.now(),
-      nome: data.responsavel || data.nomeFantasia,
-      email: data.email,
-      role: 'RECRUTADOR',
-      profileType: 'JOVEM_APRENDIZ',
-      bairro: data.bairro,
-      cidade: 'Curitiba',
-      cpfOrCnpjMasked: maskedCnpj,
-      avatarInitials: (data.nomeFantasia || 'EM').slice(0, 2).toUpperCase(),
-      empresaData: {
-        razaoSocial: data.razaoSocial,
-        nomeFantasia: data.nomeFantasia,
-        cnpj: data.cnpj,
-        ramoAtuacao: data.ramo,
-        cnae: data.cnae || '78.10-8-00',
-        responsavelRh: data.responsavel,
-        telefone: data.telefone,
-        cotaAprendizagemCumprida: data.cotaAprendizagemCumprida !== false,
-        termoNaoCobrancaAceito: data.termoNaoCobrancaAceito !== false
-      }
-    };
-
+    const { account, guardrailLog } = buildCompanyRegistration(data);
     persistSession(account);
     setCurrentUser(account);
-
-    const log: GuardrailLog = {
-      id: 'glog-' + Date.now(),
-      timestamp: new Date().toLocaleString('pt-BR'),
-      type: 'CNPJ_VALIDATION',
-      status: 'ALLOWED',
-      details: `Empresa "${data.razaoSocial}" (CNPJ: ${maskedCnpj}) homologada com sucesso. Termos da Lei 10.097 e LGPD de Menores assinados digitalmente.`,
-      source: 'Módulo de Compliance e Cadastro Empresarial'
-    };
-    setGuardrailLogs((prev) => [log, ...prev]);
+    setGuardrailLogs((prev) => [guardrailLog, ...prev]);
 
     setCurrentView('RECRUTADOR_RH');
     showToast('Empresa Homologada!', `Sua empresa ${data.nomeFantasia} já pode publicar vagas em Curitiba!`, 'success');
   };
 
   const logout = () => {
-    localStorage.removeItem(SESSION_KEY);
+    removeStorageItem(SESSION_KEY);
     setIsAuthenticated(false);
     setCurrentUser(null);
     setStudent({
