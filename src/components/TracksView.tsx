@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { TRACKS, COURSES } from '@/data/coursesData';
+import { isCourseCompleted as checkCourseCompleted, calculateTrackProgress } from '@/domain/courseProgress';
 import { Track, CandidateProfileType } from '@/types';
 import { 
   GraduationCap, 
@@ -55,20 +56,14 @@ export default function TracksView() {
     setExpandedTrackId(expandedTrackId === trackId ? null : trackId);
   };
 
-  // Verificação de conclusão de curso
+  // Verificação de conclusão de curso centralizada no domínio
   const isCourseCompleted = (courseId: string) => {
-    return Boolean(quizResults[courseId]?.passed);
+    return checkCourseCompleted(courseId, quizResults, completedModules);
   };
 
-  // Cálculo de progresso de cada trilha
+  // Cálculo de progresso de cada trilha centralizado no domínio
   const getTrackProgress = (track: Track) => {
-    const total = track.steps ? track.steps.length : track.coursesCount;
-    if (total === 0) return { completed: 0, total: 0, percentage: 0 };
-
-    const stepCourseIds = track.steps ? track.steps.map((s) => s.courseId) : track.courseIds;
-    const completed = stepCourseIds.filter((id) => isCourseCompleted(id)).length;
-    const percentage = Math.round((completed / total) * 100);
-    return { completed, total, percentage };
+    return calculateTrackProgress(track, quizResults, completedModules);
   };
 
   // Estilos de badge por nível
