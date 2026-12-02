@@ -1,4 +1,4 @@
-import { resolveCourseAlias } from '@/data/coursesData';
+import { resolveCourseAlias } from '@/data/courseAliases';
 import { CompletedSectionsMap } from '@/domain/courseProgress';
 
 /**
