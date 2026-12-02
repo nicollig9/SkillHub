@@ -11,6 +11,11 @@ import {
   PRESET_LOCATIONS,
   toJobVacancy
 } from '@/data/jobsData';
+import {
+  computeJobDistancesMap,
+  filterAndSortJobOpportunities,
+  JobSortBy,
+} from '@/domain/jobMapMatching';
 import { JobVacancy } from '@/types';
 import JobApplicationModal from '@/components/JobApplicationModal';
 import JobDetailsModal from '@/components/JobDetailsModal';
@@ -144,75 +149,26 @@ export default function JobsInteractiveView() {
     return userCoords || centerCoords;
   }, [userCoords, centerCoords]);
 
-  const distancesMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    JOB_OPPORTUNITIES.forEach((job) => {
-      map[job.id] = calculateDistanceKm(
-        effectiveRefCoords[0],
-        effectiveRefCoords[1],
-        job.lat,
-        job.lng
-      );
-    });
-    return map;
-  }, [effectiveRefCoords]);
+  const distancesMap = useMemo(
+    () => computeJobDistancesMap(JOB_OPPORTUNITIES, effectiveRefCoords, calculateDistanceKm),
+    [effectiveRefCoords]
+  );
 
   // =========================================================================
   // FILTRAGEM E ORDENAÇÃO INTELIGENTE
   // =========================================================================
-  const filteredJobs = useMemo(() => {
-    return JOB_OPPORTUNITIES.filter((job) => {
-      // 1. Busca por texto
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchesTitle = job.title.toLowerCase().includes(query);
-        const matchesCompany = job.company.toLowerCase().includes(query);
-        const matchesNeighborhood = job.neighborhood.toLowerCase().includes(query);
-        const matchesArea = job.area.toLowerCase().includes(query);
-        const matchesDesc = job.description.toLowerCase().includes(query);
-        const matchesCourses = job.recommendedCourses.some(c => c.title.toLowerCase().includes(query));
-
-        if (!matchesTitle && !matchesCompany && !matchesNeighborhood && !matchesArea && !matchesDesc && !matchesCourses) {
-          return false;
-        }
-      }
-
-      // 2. Filtro de Modalidade
-      if (selectedModality !== 'TODAS' && job.modality !== selectedModality) {
-        return false;
-      }
-
-      // 3. Filtro de Tipo de Contrato
-      if (selectedContract !== 'TODOS' && job.contractType !== selectedContract) {
-        return false;
-      }
-
-      // 4. Filtro de Área
-      if (selectedArea !== 'TODAS' && job.area !== selectedArea) {
-        return false;
-      }
-
-      // 5. Filtro de Distância Máxima
-      if (maxDistanceKm > 0) {
-        const dist = distancesMap[job.id] || 0;
-        if (dist > maxDistanceKm) {
-          return false;
-        }
-      }
-
-      return true;
-    }).sort((a, b) => {
-      if (sortBy === 'PROXIMIDADE') {
-        const distA = distancesMap[a.id] ?? 999;
-        const distB = distancesMap[b.id] ?? 999;
-        return distA - distB;
-      }
-      if (sortBy === 'SALARIO') {
-        return b.salaryNumeric - a.salaryNumeric;
-      }
-      return 0; // Recente (ordem padrão)
-    });
-  }, [searchQuery, selectedModality, selectedContract, selectedArea, maxDistanceKm, sortBy, distancesMap]);
+  const filteredJobs = useMemo(
+    () =>
+      filterAndSortJobOpportunities(JOB_OPPORTUNITIES, distancesMap, {
+        searchQuery,
+        selectedModality,
+        selectedContract,
+        selectedArea,
+        maxDistanceKm,
+        sortBy,
+      }),
+    [searchQuery, selectedModality, selectedContract, selectedArea, maxDistanceKm, sortBy, distancesMap]
+  );
 
   // Scroll automático do card na lista quando selecionado no mapa
   const handleSelectJobFromMap = (job: JobOpportunity) => {
@@ -438,7 +394,7 @@ export default function JobsInteractiveView() {
             <span className="text-xs text-slate-400 font-medium hidden sm:inline">Ordenar:</span>
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
+              onChange={(e) => setSortBy(e.target.value as JobSortBy)}
               className="px-3.5 py-3 bg-slate-950 border border-slate-800 rounded-2xl text-xs font-semibold text-slate-200 focus:outline-none focus:border-purple-500"
             >
               <option value="PROXIMIDADE">📍 Mais Próximas</option>

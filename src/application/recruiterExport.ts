@@ -1,8 +1,20 @@
-import { KanbanCandidate } from '@/data/recruiterMockData';
+export interface ExportableKanbanCandidate {
+  vagaTitulo: string;
+  nomeCompleto?: string;
+  nomeMascarado: string;
+  idade: number;
+  bairro: string;
+  cidade?: string;
+  compatibilidade: number;
+  status: string;
+  dataEntrevista?: string;
+  horarioEntrevista?: string;
+  anotacoes?: string;
+}
 
 export function buildRecruiterKanbanCsv(
   companyFantasyName: string,
-  kanbanItems: KanbanCandidate[]
+  kanbanItems: ExportableKanbanCandidate[]
 ): string {
   const headers = [
     'Empresa',

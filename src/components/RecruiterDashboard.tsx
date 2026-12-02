@@ -351,7 +351,7 @@ export default function RecruiterDashboard() {
       empresaNome: companyData.nomeFantasia || companyData.razaoSocial,
       empresaCnpjMasked: companyData.cnpj,
       titulo: vagaCargo,
-      tipoVaga: vagaTipo as any,
+      tipoVaga: vagaTipo,
       descricao: vagaDescricao,
       bairro: vagaBairro,
       cidade: companyData.cidade.includes('Curitiba') ? 'Curitiba' : companyData.cidade,

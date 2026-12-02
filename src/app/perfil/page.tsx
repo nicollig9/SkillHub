@@ -7,6 +7,13 @@ import SiteFooter from '@/components/SiteFooter';
 import { useApp } from '@/context/AppContext';
 import { COURSES, TRACKS } from '@/data/coursesData';
 import { getCompletedCourses, calculateTrackProgress } from '@/domain/courseProgress';
+import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
+import {
+  buildProfessionalAboutText,
+  extractUniqueSkills,
+  formatCourseResumeLine,
+  groupCompletedCategories,
+} from '@/domain/passportProfile';
 import { generateCertificateCode } from '@/utils/certificateUtils';
 import { 
   Award, 
@@ -62,7 +69,7 @@ export default function ProfilePassportPage() {
 
   // Cursos Concluídos pelo Aluno (regra centralizada no domínio)
   const completedCoursesList = useMemo(() => {
-    return getCompletedCourses(quizResults, cursosInscritos, completedModules);
+    return getCompletedCourses(quizResults, cursosInscritos, completedModules, COURSE_CATALOG_REF);
   }, [quizResults, cursosInscritos, completedModules]);
 
   // Indicadores Rápidos (KPIs)
@@ -73,27 +80,13 @@ export default function ProfilePassportPage() {
   }, [completedCoursesList]);
 
   // Matriz de Competências Únicas
-  const allSkills = useMemo(() => {
-    const skillsSet = new Set<string>();
-    completedCoursesList.forEach((course) => {
-      if (course.learningObjectives && course.learningObjectives.length > 0) {
-        course.learningObjectives.forEach((s) => skillsSet.add(s));
-      } else {
-        skillsSet.add(`Competências práticas em ${course.title}`);
-      }
-    });
-    return Array.from(skillsSet);
-  }, [completedCoursesList]);
+  const allSkills = useMemo(() => extractUniqueSkills(completedCoursesList), [completedCoursesList]);
 
   // Categorias dominadas
-  const completedCategories = useMemo(() => {
-    const catMap = new Map<string, number>();
-    completedCoursesList.forEach((c) => {
-      const cat = c.category || 'Qualificação Geral';
-      catMap.set(cat, (catMap.get(cat) || 0) + 1);
-    });
-    return Array.from(catMap.entries());
-  }, [completedCoursesList]);
+  const completedCategories = useMemo(
+    () => groupCompletedCategories(completedCoursesList),
+    [completedCoursesList]
+  );
 
   // Progresso nas Trilhas Oficiais (regra centralizada no domínio)
   const tracksProgress = useMemo(() => {
@@ -101,7 +94,8 @@ export default function ProfilePassportPage() {
       const { completed, total, percentage, isCompleted } = calculateTrackProgress(
         track,
         quizResults,
-        completedModules
+        completedModules,
+        COURSE_CATALOG_REF
       );
       return {
         track,
@@ -114,17 +108,15 @@ export default function ProfilePassportPage() {
   }, [quizResults, completedModules]);
 
   // Gerador de Texto "Sobre" para LinkedIn e Currículo
-  const generatedAboutText = useMemo(() => {
-    const categoriesText = completedCategories.length > 0
-      ? completedCategories.map(([cat]) => cat).slice(0, 3).join(', ')
-      : 'Administração, Tecnologia e Desenvolvimento Pessoal';
-
-    const coursesNames = completedCoursesList.length > 0
-      ? completedCoursesList.map((c) => c.title).slice(0, 3).join('; ')
-      : 'Formações preparatórias para o mercado corporativo';
-
-    return `Jovem talento em desenvolvimento profissional com foco em ${categoriesText}, qualificado pela plataforma SkillHub — Polo Curitiba & RMC. Possuo ${totalCursosConcluidos} certificações práticas concluídas com ${totalHorasCertificadas}h de carga horária oficial em ${coursesNames}, alinhadas às diretrizes da Lei da Aprendizagem (Lei nº 10.097/00) e Estágio (Lei nº 11.788/08). Competências desenvolvidas em comunicação assertiva, resolução de problemas, ética e ferramentas digitais. Disponível para oportunidades profissionais em Curitiba e Região Metropolitana.`;
-  }, [completedCategories, completedCoursesList, totalCursosConcluidos, totalHorasCertificadas]);
+  const generatedAboutText = useMemo(
+    () =>
+      buildProfessionalAboutText({
+        completedCourses: completedCoursesList,
+        completedCategories,
+        totalHours: totalHorasCertificadas,
+      }),
+    [completedCategories, completedCoursesList, totalHorasCertificadas]
+  );
 
   // Ações de Cópia
   const handleCopyPassportLink = () => {
@@ -137,7 +129,7 @@ export default function ProfilePassportPage() {
 
   const handleCopyCourseLine = (course: (typeof COURSES)[0]) => {
     const code = generateCertificateCode(course.id, candidateName);
-    const line = `Certificação em ${course.title} (${course.hours}h) — SkillHub | Validação: ${code}`;
+    const line = formatCourseResumeLine(course.title, course.hours, code);
     navigator.clipboard.writeText(line);
     setCopiedCourseId(course.id);
     setTimeout(() => setCopiedCourseId(null), 2500);

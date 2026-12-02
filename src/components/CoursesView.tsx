@@ -169,7 +169,7 @@ export default function CoursesView() {
     const matchesAudience = 
       selectedAudience === 'TODOS' || 
       course.targetAudienceType === 'TODOS' || 
-      (Array.isArray(course.targetAudienceType) && (course.targetAudienceType.includes(selectedAudience) || course.targetAudienceType.includes('TODOS' as any)));
+      (Array.isArray(course.targetAudienceType) && course.targetAudienceType.includes(selectedAudience));
 
     // Filtro por nível
     const matchesLevel =
@@ -286,7 +286,7 @@ export default function CoursesView() {
             <span className="text-xs font-bold text-slate-800 dark:text-zinc-400 shrink-0">Para quem:</span>
             <select
               value={selectedAudience}
-              onChange={(e) => setSelectedAudience(e.target.value as any)}
+              onChange={(e) => setSelectedAudience(e.target.value as CandidateProfileType | 'TODOS')}
               className="w-full bg-white dark:bg-[#0D0818] border border-slate-300 dark:border-[#2D1B4E] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-purple-600"
             >
               <option value="TODOS">Todos os Públicos</option>

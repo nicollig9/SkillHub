@@ -209,7 +209,7 @@ export function RecruiterPublishVacancyTab({
                     </label>
                     <select
                       value={vagaTipo}
-                      onChange={(e) => setVagaTipo(e.target.value as any)}
+                      onChange={(e) => setVagaTipo(e.target.value as 'Jovem Aprendiz' | 'Estagiário' | 'Primeiro Emprego')}
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
                     >
                       <option value="Jovem Aprendiz">Jovem Aprendiz (Lei 10.097/00 — 14 a 24 anos)</option>

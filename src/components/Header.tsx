@@ -314,6 +314,14 @@ export default function Header() {
     searchResults.tracks.length > 0 || 
     searchResults.jobs.length > 0;
 
+  const isLoginOrEntryScreen =
+    pathname === '/login' ||
+    (!isAuthenticated && (pathname === '/' || pathname === '/vagas'));
+
+  if (isLoginOrEntryScreen) {
+    return null;
+  }
+
   return (
     <>
       {/* Banner Discreto de Modo Demonstração */}

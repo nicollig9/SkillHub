@@ -1,10 +1,13 @@
-import {
-  COURSES,
-  CURSO_ANALISE_DADOS_POWER_BI,
-  CURSO_EQUILIBRIO_EMOCIONAL,
-  CURSO_EXCEL_AVANCADO_ANALISE_DADOS,
-} from '@/data/coursesData';
 import { Course } from '@/types';
+
+export interface CourseVideoCatalogInput {
+  courses: Course[];
+  fallbackCourses: {
+    equilibrio: Course;
+    excelAvancado: Course;
+    powerBi: Course;
+  };
+}
 
 export interface CourseVideoFlags {
   isHardSkills: boolean;
@@ -39,7 +42,18 @@ export interface ResolvedCourseVideoConfig {
   initialTimerSeconds: number;
 }
 
-export function resolveCourseAndVideoConfig(activeCourseId: string): ResolvedCourseVideoConfig {
+export function resolveCourseAndVideoConfig(
+  activeCourseId: string,
+  catalog: CourseVideoCatalogInput
+): ResolvedCourseVideoConfig {
+  const {
+    courses: COURSES,
+    fallbackCourses: {
+      equilibrio: CURSO_EQUILIBRIO_EMOCIONAL,
+      excelAvancado: CURSO_EXCEL_AVANCADO_ANALISE_DADOS,
+      powerBi: CURSO_ANALISE_DADOS_POWER_BI,
+    },
+  } = catalog;
   const isHardSkillsId = (id?: string | null) =>
     Boolean(
       id && (
