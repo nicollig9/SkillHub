@@ -1,4 +1,3 @@
-import { COURSES, resolveCourseAlias } from '@/data/coursesData';
 import { Course, Track, UserCourseItem } from '@/types';
 
 export interface QuizResultEntry {
@@ -11,6 +10,16 @@ export interface QuizResultEntry {
 export type CompletedModulesMap = Record<string, string[]>;
 export type QuizResultsMap = Record<string, QuizResultEntry>;
 export type CompletedSectionsMap = Record<string, number[]>;
+
+export interface CourseCatalogRef {
+  courses: Course[];
+  resolveAlias?: (id: string) => string;
+}
+
+const EMPTY_CATALOG: CourseCatalogRef = {
+  courses: [],
+  resolveAlias: (id: string) => id,
+};
 
 export interface CourseProgressInfo {
   completedCount: number;
@@ -33,12 +42,16 @@ export interface TrackProgressInfo {
 }
 
 /**
- * Encontra o curso canônico pelo ID ou alias.
+ * Encontra o curso canônico pelo ID ou alias usando o catálogo fornecido.
  */
-export function findCanonicalCourse(courseId: string): Course | undefined {
+export function findCanonicalCourse(
+  courseId: string,
+  catalog: CourseCatalogRef = EMPTY_CATALOG
+): Course | undefined {
   if (!courseId) return undefined;
-  const resolvedId = resolveCourseAlias(courseId);
-  return COURSES.find((c) => c.id === resolvedId || c.id === courseId);
+  const resolveAlias = catalog.resolveAlias || ((id: string) => id);
+  const resolvedId = resolveAlias(courseId);
+  return catalog.courses.find((c) => c.id === resolvedId || c.id === courseId);
 }
 
 /**
@@ -46,11 +59,13 @@ export function findCanonicalCourse(courseId: string): Course | undefined {
  */
 export function getCourseCompletedModuleIds(
   courseId: string,
-  completedModules: CompletedModulesMap
+  completedModules: CompletedModulesMap,
+  catalog: CourseCatalogRef = EMPTY_CATALOG
 ): string[] {
   if (!courseId) return [];
-  const resolvedId = resolveCourseAlias(courseId);
-  const course = findCanonicalCourse(courseId);
+  const resolveAlias = catalog.resolveAlias || ((id: string) => id);
+  const resolvedId = resolveAlias(courseId);
+  const course = findCanonicalCourse(courseId, catalog);
   const canonicalId = course?.id || resolvedId;
 
   return Array.from(
@@ -65,16 +80,18 @@ export function getCourseCompletedModuleIds(
 /**
  * Verifica se um curso foi efetivamente concluído:
  * - Aprovado no quiz oficial (passed === true), OU
- * - Todos os módulos reais do curso foram concluídos (baseado no total real de módulos do curso, sem exigir >= 4 fixo).
+ * - Todos os módulos reais do curso foram concluídos.
  */
 export function isCourseCompleted(
   courseId: string,
   quizResults: QuizResultsMap,
-  completedModules: CompletedModulesMap
+  completedModules: CompletedModulesMap,
+  catalog: CourseCatalogRef = EMPTY_CATALOG
 ): boolean {
   if (!courseId) return false;
-  const resolvedId = resolveCourseAlias(courseId);
-  const course = findCanonicalCourse(courseId);
+  const resolveAlias = catalog.resolveAlias || ((id: string) => id);
+  const resolvedId = resolveAlias(courseId);
+  const course = findCanonicalCourse(courseId, catalog);
   const canonicalId = course?.id || resolvedId;
 
   const passedQuiz = Boolean(
@@ -87,7 +104,7 @@ export function isCourseCompleted(
 
   if (!course || course.modules.length === 0) return false;
 
-  const doneModuleIds = getCourseCompletedModuleIds(courseId, completedModules);
+  const doneModuleIds = getCourseCompletedModuleIds(courseId, completedModules, catalog);
   return course.modules.every((mod) => doneModuleIds.includes(mod.id));
 }
 
@@ -97,16 +114,17 @@ export function isCourseCompleted(
 export function calculateCourseProgress(
   courseId: string,
   completedModules: CompletedModulesMap,
-  quizResults: QuizResultsMap
+  quizResults: QuizResultsMap,
+  catalog: CourseCatalogRef = EMPTY_CATALOG
 ): CourseProgressInfo {
-  const course = findCanonicalCourse(courseId);
+  const course = findCanonicalCourse(courseId, catalog);
   const totalModules = Math.max(course?.modules?.length || 0, 1);
-  const doneIds = getCourseCompletedModuleIds(courseId, completedModules);
+  const doneIds = getCourseCompletedModuleIds(courseId, completedModules, catalog);
   const validDoneCount = course
     ? course.modules.filter((m) => doneIds.includes(m.id)).length
     : doneIds.length;
 
-  const completed = isCourseCompleted(courseId, quizResults, completedModules);
+  const completed = isCourseCompleted(courseId, quizResults, completedModules, catalog);
   const percentage = completed
     ? 100
     : Math.min(99, Math.round((validDoneCount / totalModules) * 100));
@@ -160,7 +178,8 @@ export function calculateModuleSectionProgress(
 export function calculateTrackProgress(
   track: Track,
   quizResults: QuizResultsMap,
-  completedModules: CompletedModulesMap
+  completedModules: CompletedModulesMap,
+  catalog: CourseCatalogRef = EMPTY_CATALOG
 ): TrackProgressInfo {
   const stepCourseIds = track.steps?.length
     ? track.steps.map((s) => s.courseId)
@@ -172,7 +191,7 @@ export function calculateTrackProgress(
   }
 
   const completed = stepCourseIds.filter((id) =>
-    isCourseCompleted(id, quizResults, completedModules)
+    isCourseCompleted(id, quizResults, completedModules, catalog)
   ).length;
   const percentage = Math.round((completed / total) * 100);
 
@@ -190,14 +209,16 @@ export function calculateTrackProgress(
 export function getCompletedCourses(
   quizResults: QuizResultsMap,
   cursosInscritos: UserCourseItem[],
-  completedModules: CompletedModulesMap = {}
+  completedModules: CompletedModulesMap = {},
+  catalog: CourseCatalogRef = EMPTY_CATALOG
 ): Course[] {
+  const resolveAlias = catalog.resolveAlias || ((id: string) => id);
   const passedFromQuiz = Object.keys(quizResults || {}).filter((id) => quizResults[id]?.passed);
   const passedFromInscritos = (cursosInscritos || [])
     .filter((c) => c.status === 'concluido' || c.progress === 100)
     .map((c) => c.courseId);
   const completedFromModules = Object.keys(completedModules || {}).filter((id) =>
-    isCourseCompleted(id, quizResults, completedModules)
+    isCourseCompleted(id, quizResults, completedModules, catalog)
   );
 
   const allPassedRawIds = Array.from(
@@ -206,14 +227,14 @@ export function getCompletedCourses(
   const resolvedSet = new Set<string>();
 
   allPassedRawIds.forEach((rawId) => {
-    resolvedSet.add(resolveCourseAlias(rawId));
+    resolvedSet.add(resolveAlias(rawId));
     resolvedSet.add(rawId);
   });
 
   const seenIds = new Set<string>();
   const list: Course[] = [];
 
-  COURSES.forEach((course) => {
+  catalog.courses.forEach((course) => {
     if (resolvedSet.has(course.id) && !seenIds.has(course.id)) {
       seenIds.add(course.id);
       list.push(course);

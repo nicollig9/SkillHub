@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { resolveCourseAndVideoConfig } from '@/domain/courseVideoConfig';
+import { COURSE_CATALOG_REF, COURSE_VIDEO_CATALOG_INPUT } from '@/application/courseCatalogAdapter';
 import { 
   BookOpen, 
   CheckCircle2, 
@@ -45,6 +47,8 @@ import {
 import { DualVideoGridPlayer, MinimalistVideoPlayer } from '@/components/course/CourseVideoPlayers';
 
 export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
+  const router = useRouter();
+  const pathname = usePathname();
   const { 
     selectedCourseId, 
     setSelectedCourseId,
@@ -69,7 +73,7 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
     currentVideoUrl,
     currentVideoTitle,
     initialTimerSeconds: INITIAL_TIMER_SECONDS,
-  } = resolveCourseAndVideoConfig(activeCourseId);
+  } = resolveCourseAndVideoConfig(activeCourseId, COURSE_VIDEO_CATALOG_INPUT);
 
   const {
     isHardSkills,
@@ -113,14 +117,14 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
   const [quizPassedState, setQuizPassedState] = useState<boolean>(false);
 
   const completedInCourse = course?.id
-    ? getCourseCompletedModuleIds(course.id, completedModules)
+    ? getCourseCompletedModuleIds(course.id, completedModules, COURSE_CATALOG_REF)
     : [];
   const isQuizPassedInContext = course?.id
-    ? checkCourseCompleted(course.id, quizResults, completedModules)
+    ? checkCourseCompleted(course.id, quizResults, completedModules, COURSE_CATALOG_REF)
     : false;
   const isCourseCompleted = isQuizPassedInContext || quizPassedState;
   const courseProgress = course?.id
-    ? calculateCourseProgress(course.id, completedModules, quizResults)
+    ? calculateCourseProgress(course.id, completedModules, quizResults, COURSE_CATALOG_REF)
     : { completedCount: 0, totalModules: 1, percentage: 0, isCompleted: false };
   const progressPercent = isCourseCompleted ? 100 : courseProgress.percentage;
 
@@ -281,17 +285,15 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
         isTimerFinished={isTimerFinished}
         timeLeft={timeLeft}
         onBackToCatalog={() => {
-          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/cursos')) {
-            window.location.href = '/cursos';
-          } else {
-            setCurrentView('CURSOS_DISPONIVEIS');
+          setCurrentView('CURSOS_DISPONIVEIS');
+          if (pathname?.startsWith('/cursos')) {
+            router.push('/cursos');
           }
         }}
         onGoToDashboard={() => {
-          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/cursos')) {
-            window.location.href = '/';
-          } else {
-            setCurrentView('DASHBOARD');
+          setCurrentView('DASHBOARD');
+          if (pathname?.startsWith('/cursos')) {
+            router.push('/');
           }
         }}
         onOpenCertificate={() => setIsCertificateModalOpen(true)}

@@ -45,8 +45,8 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--background)] transition-colors duration-300">
-      {/* Top Header */}
-      <Header />
+      {/* Top Header (oculto na tela inicial de login) */}
+      {isAuthenticated && <Header />}
 
       {/* Drawer Sidebar Modal (Só acessível após autenticação) */}
       {isAuthenticated && <Sidebar />}

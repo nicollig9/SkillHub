@@ -610,20 +610,20 @@ export default function JobDetailsModal({
 
           {/* Abas de Navegação Compactas */}
           <div className="mt-3.5 flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none border-t border-[#2D1B4E] pt-3 w-full">
-            {[
+            {([
               { id: 'TODAS', label: 'Visão Completa', icon: Layers },
               { id: 'LOCALIZACAO', label: '1. Mapa & Transporte', icon: Compass },
               { id: 'EMPRESA', label: '2. Sobre a Empresa', icon: Building2 },
               { id: 'ATIVIDADES', label: '3. Atividades & Rotinas', icon: Briefcase },
               { id: 'REQUISITOS', label: '4. Requisitos', icon: Target },
               { id: 'BENEFICIOS', label: '5. Benefícios', icon: HeartHandshake }
-            ].map((tab) => {
+            ] as const).map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
+                  onClick={() => setActiveTab(tab.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
                     isActive
                       ? 'bg-purple-600 text-white shadow-md shadow-purple-900/40 ring-1 ring-purple-400'

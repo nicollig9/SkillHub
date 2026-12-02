@@ -1,6 +1,45 @@
-import { CandidateProfileType, GuardrailLog, Student, UserAccount } from '@/types';
-import { INITIAL_STUDENT } from '@/data/mockData';
-import { resetBadgesState, resetVacanciesState, UserSavedRecord } from '@/infrastructure/userStorage';
+import {
+  Badge,
+  CandidateProfileType,
+  GuardrailLog,
+  Student,
+  UserAccount,
+} from '@/types';
+import { CompletedModulesMap, QuizResultsMap } from '@/domain/courseProgress';
+
+export interface AuthSeedDefaults {
+  initialStudent: Student;
+  initialBadges: Badge[];
+}
+
+export interface SavedCandidateRecord {
+  version?: number;
+  student: Student;
+  completedModules: CompletedModulesMap;
+  quizResults: QuizResultsMap;
+  badges: Badge[];
+  applications: [];
+  selectedCourseId: string;
+  activeModuleIndex: number;
+  candidateProfileType: CandidateProfileType;
+  currentUser: UserAccount | null;
+  cursosInscritos?: unknown[];
+  badgesConquistadas?: unknown[];
+  horasEstudadas?: number;
+  progressoGeral?: number;
+  candidaturasEnviadas?: [];
+  lastView?: string;
+  savedAt: string;
+}
+
+function resetBadgesFromDefaults(initialBadges: Badge[]): Badge[] {
+  return initialBadges.map((b) => ({
+    ...b,
+    dateEarned: undefined,
+    score: undefined,
+    codeVerificador: undefined,
+  }));
+}
 
 export interface CandidateRegistrationInput {
   nome: string;
@@ -44,11 +83,13 @@ export function buildNewCandidateSession(params: {
   email: string;
   profileType: CandidateProfileType;
   name?: string;
+  defaults: AuthSeedDefaults;
 }): {
   account: UserAccount;
   student: Student;
-  initialRecord: UserSavedRecord;
+  initialRecord: SavedCandidateRecord;
 } {
+  const { initialStudent, initialBadges } = params.defaults;
   const cleanEmail = params.email || 'candidato@email.com';
   const userName =
     params.name || (params.email ? params.email.split('@')[0] : 'Candidato(a)');
@@ -74,7 +115,7 @@ export function buildNewCandidateSession(params: {
   };
 
   const student: Student = {
-    ...INITIAL_STUDENT,
+    ...initialStudent,
     id: Date.now(),
     nome: userName,
     email: cleanEmail,
@@ -82,16 +123,16 @@ export function buildNewCandidateSession(params: {
     badgesEarned: [],
     bio: `Estudante e candidato(a) no SkillHub em Curitiba/PR. Perfil: ${params.profileType}.`,
     endereco: {
-      ...INITIAL_STUDENT.endereco,
+      ...initialStudent.endereco,
       bairro: 'Boqueirão',
     },
   };
 
-  const initialRecord: UserSavedRecord = {
+  const initialRecord: SavedCandidateRecord = {
     student,
     completedModules: {},
     quizResults: {},
-    badges: resetBadgesState(),
+    badges: resetBadgesFromDefaults(initialBadges),
     applications: [],
     selectedCourseId: 'curso-jovem-aprendiz-avancado',
     activeModuleIndex: 0,
@@ -105,14 +146,18 @@ export function buildNewCandidateSession(params: {
   return { account, student, initialRecord };
 }
 
-export function buildCandidateRegistration(data: CandidateRegistrationInput): {
+export function buildCandidateRegistration(
+  data: CandidateRegistrationInput,
+  defaults: AuthSeedDefaults
+): {
   cleanEmail: string;
   cleanUsername: string;
   account: UserAccount;
   student: Student;
-  initialRecord: UserSavedRecord;
+  initialRecord: SavedCandidateRecord;
   minorLog?: GuardrailLog;
 } {
+  const { initialStudent, initialBadges } = defaults;
   const cleanEmail = data.email.toLowerCase().trim();
   const cleanUsername = (data.username || cleanEmail.split('@')[0]).toLowerCase().trim();
   const initials = data.nome
@@ -156,7 +201,7 @@ export function buildCandidateRegistration(data: CandidateRegistrationInput): {
   };
 
   const student: Student = {
-    ...INITIAL_STUDENT,
+    ...initialStudent,
     id: Date.now(),
     nome: data.nome,
     email: cleanEmail,
@@ -168,16 +213,16 @@ export function buildCandidateRegistration(data: CandidateRegistrationInput): {
     turnoEscola: data.matriculaEscolar?.turno || 'Manhã',
     bio: `Estudante e candidato(a) no SkillHub em Curitiba/PR. Perfil: ${data.profileType}.`,
     endereco: {
-      ...INITIAL_STUDENT.endereco,
+      ...initialStudent.endereco,
       bairro: data.bairro || 'Boqueirão',
     },
   };
 
-  const initialRecord: UserSavedRecord = {
+  const initialRecord: SavedCandidateRecord = {
     student,
     completedModules: {},
     quizResults: {},
-    badges: resetBadgesState(),
+    badges: resetBadgesFromDefaults(initialBadges),
     applications: [],
     selectedCourseId: 'curso-jovem-aprendiz-avancado',
     activeModuleIndex: 0,
@@ -263,5 +308,3 @@ export function buildCompanyRegistration(data: CompanyRegistrationInput): {
 
   return { account, guardrailLog };
 }
-
-export { resetBadgesState, resetVacanciesState };

@@ -4,7 +4,7 @@ import {
   findCanonicalCourse,
   QuizResultsMap,
 } from '@/domain/courseProgress';
-import { resolveCourseAlias } from '@/data/coursesData';
+import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
 
 export interface CourseEvaluationOutcome {
   found: boolean;
@@ -43,8 +43,9 @@ export function evaluateCourseQuizUseCase(params: {
     quizResults,
   } = params;
 
+  const resolveCourseAlias = COURSE_CATALOG_REF.resolveAlias || ((id: string) => id);
   const resolvedId = resolveCourseAlias(courseId);
-  const course = findCanonicalCourse(courseId);
+  const course = findCanonicalCourse(courseId, COURSE_CATALOG_REF);
   if (!course) {
     return {
       found: false,
@@ -169,8 +170,9 @@ export function claimCourseCompletionUseCase(params: {
   quizResults: QuizResultsMap;
 }): CourseEvaluationOutcome {
   const { courseId, student, badges, completedModules, quizResults } = params;
+  const resolveCourseAlias = COURSE_CATALOG_REF.resolveAlias || ((id: string) => id);
   const resolvedId = resolveCourseAlias(courseId);
-  const course = findCanonicalCourse(courseId);
+  const course = findCanonicalCourse(courseId, COURSE_CATALOG_REF);
   if (!course) {
     return {
       found: false,

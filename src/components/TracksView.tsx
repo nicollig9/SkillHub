@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { TRACKS, COURSES } from '@/data/coursesData';
 import { isCourseCompleted as checkCourseCompleted, calculateTrackProgress } from '@/domain/courseProgress';
+import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
 import { Track, CandidateProfileType } from '@/types';
 import { 
   GraduationCap, 
@@ -58,12 +59,12 @@ export default function TracksView() {
 
   // Verificação de conclusão de curso centralizada no domínio
   const isCourseCompleted = (courseId: string) => {
-    return checkCourseCompleted(courseId, quizResults, completedModules);
+    return checkCourseCompleted(courseId, quizResults, completedModules, COURSE_CATALOG_REF);
   };
 
   // Cálculo de progresso de cada trilha centralizado no domínio
   const getTrackProgress = (track: Track) => {
-    return calculateTrackProgress(track, quizResults, completedModules);
+    return calculateTrackProgress(track, quizResults, completedModules, COURSE_CATALOG_REF);
   };
 
   // Estilos de badge por nível
@@ -237,7 +238,7 @@ export default function TracksView() {
             <span className="text-xs font-bold text-slate-800 dark:text-zinc-400 shrink-0">Para quem:</span>
             <select
               value={selectedAudience}
-              onChange={(e) => setSelectedAudience(e.target.value as any)}
+              onChange={(e) => setSelectedAudience(e.target.value as CandidateProfileType | 'TODOS')}
               className="w-full bg-white dark:bg-[#0D0818] border border-slate-300 dark:border-[#2D1B4E] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-purple-600"
             >
               <option value="TODOS">Todos os Públicos</option>
