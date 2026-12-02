@@ -35,7 +35,7 @@ O **SkillHub** é uma plataforma HR Tech voltada à empregabilidade jovem na **R
   - Validação Pública: `/validar`, `/validar/[codigo]`.
   - API Route: `/api/course-image`.
 - **`src/domain/` (Regras Puras de Domínio):**
-  - `certificate.ts`, `courseProgress.ts`, `courseQuiz.ts`, `courseVideoConfig.ts`, `jobMapMatching.ts`, `passportProfile.ts`, `payrollCalculator.ts`, `recruitmentMatching.ts`.
+  - `certificate.ts`, `courseProgress.ts`, `courseQuiz.ts`, `courseVideoConfig.ts`, `jobMapMatching.ts`, `passportProfile.ts`, `payrollCalculator.ts`, `recruitmentMatching.ts`, `trackJourney.ts`.
 - **`src/application/` (Casos de Uso / Orquestração):**
   - `authUseCases.ts`, `courseActions.ts`, `courseCatalogAdapter.ts`, `demoSeed.ts`, `navigationSync.ts`, `recruiterExport.ts`, `recruitmentActions.ts`.
 - **`src/infrastructure/` (Persistência e Adaptadores):**
@@ -43,12 +43,12 @@ O **SkillHub** é uma plataforma HR Tech voltada à empregabilidade jovem na **R
 - **`src/utils/`:**
   - `certificateUtils.ts` (fachada de compatibilidade que delega regras puras para `src/domain/certificate.ts` e geração de QR Code para `src/infrastructure/qrCode.ts`).
 - **`src/context/AppContext.tsx`:** Estado global (`AppProvider` / `useApp`) atuando como fachada reativa sobre `src/application/` e `src/infrastructure/`.
-- **`src/data/`:** `coursesData.ts` (~8.069 linhas / ~488 KB), `jobsData.ts`, `mockData.ts`, `recruiterMockData.ts`.
+- **`src/data/`:** `coursesData.ts` (~8.005 linhas), `courseAliases.ts` (aliases leves sem catálogo), `catalogMeta.ts` (contagens leves para `/login`), `jobsData.ts`, `mockData.ts`, `recruiterMockData.ts`.
 - **`src/types/index.ts`:** Contratos e interfaces centrais do domínio.
 - **`src/components/`:**
-  - Navegação e Guias: `Header.tsx` (1.219 linhas), `Sidebar.tsx`, `Footer.tsx`, `SiteFooter.tsx`, `ToastContainer.tsx`, `DemoPageGuide.tsx`, `DemoFeatureGuide.tsx`.
-  - Fluxo do Aluno: `StudentDashboard.tsx`, `CoursesView.tsx`, `CourseViewer.tsx` (847 linhas; `CourseView.tsx` é re-export), `course/CourseHeroHeader.tsx`, `course/CourseModulesOverview.tsx`, `course/CourseVideoPlayers.tsx`, `course/CourseQuizSection.tsx`, `MyCoursesView.tsx`, `MyEvaluationsView.tsx`, `TracksView.tsx`, `BadgeWallet.tsx`, `PremiumCertificateModal.tsx`, `HoleriteSimulator.tsx`, `OrcamentoMindMap.tsx`.
-  - Vagas e Mapas: `CuritibaProximityMap.tsx`, `map/JobsInteractiveView.tsx`, `map/LeafletJobsMap.tsx`, `JobDetailsModal.tsx`, `JobApplicationModal.tsx`.
+  - Navegação e Guias: `Header.tsx` (~760 linhas), `header/HeaderDemoBanner.tsx`, `header/HeaderCommandPalette.tsx`, `header/HeaderSupportModal.tsx`, `Sidebar.tsx`, `Footer.tsx` (unificado com variante `editorial`), `SiteFooter.tsx` (wrapper compatível), `ToastContainer.tsx`, `DemoGuide.tsx`, `demo/demoGuideContent.tsx`, `DemoPageGuide.tsx` e `DemoFeatureGuide.tsx` (wrappers compatíveis).
+  - Fluxo do Aluno: `StudentDashboard.tsx`, `CoursesView.tsx`, `CourseViewer.tsx` (847 linhas; `CourseView.tsx` é re-export), `course/CourseHeroHeader.tsx`, `course/CourseModulesOverview.tsx`, `course/CourseVideoPlayers.tsx`, `course/CourseQuizSection.tsx`, `MyCoursesView.tsx`, `MyEvaluationsView.tsx`, `TracksView.tsx`, `tracks/TrackJourneyTimeline.tsx`, `BadgeWallet.tsx`, `PremiumCertificateModal.tsx`, `HoleriteSimulator.tsx`, `OrcamentoMindMap.tsx`.
+  - Vagas e Mapas: `CuritibaProximityMap.tsx`, `map/JobsInteractiveView.tsx`, `map/LeafletJobsMap.tsx`, `JobDetailsModal.tsx` (~324 linhas), `jobs/jobDetailsHelpers.ts`, `jobs/JobDetailsSections.tsx`, `JobApplicationModal.tsx`.
   - Empresa/RH & Auth: `RecruiterDashboard.tsx` (854 linhas), `recruiter/RecruiterPublishVacancyTab.tsx`, `recruiter/RecruiterActiveSearchTab.tsx`, `recruiter/RecruiterKanbanTab.tsx`, `recruiter/RecruiterEmployerBrandTab.tsx`, `recruiter/RecruiterModals.tsx`, `DashboardRoute.tsx`, `LoginPage.tsx`, `LandingPage.tsx`.
 
 ---
@@ -84,19 +84,20 @@ O **SkillHub** é uma plataforma HR Tech voltada à empregabilidade jovem na **R
    - `authUseCases.ts`, `demoSeed.ts`, `courseActions.ts` e `recruiterExport.ts` desacoplados via injeção de defaults/catálogo e contratos locais, sem importações diretas de `@/infrastructure/userStorage` ou `@/data/mockData`/`@/data/recruiterMockData`.
 6. **[CONCLUÍDO na Fase 2] `src/utils/certificateUtils.ts` — Separação Domínio vs Infraestrutura:**
    - Lógica pura movida para `src/domain/certificate.ts` e geração de QR Code para `src/infrastructure/qrCode.ts`, mantendo `certificateUtils.ts` como fachada compatível.
-7. **[PARCIAL — Fase 2 concluída para `perfil/page.tsx` e `JobsInteractiveView.tsx`] Lógica de domínio/apresentação em UI/Rotas:**
-   - Extraídas regras puras de `src/app/perfil/page.tsx` para `src/domain/passportProfile.ts` e de `src/components/map/JobsInteractiveView.tsx` para `src/domain/jobMapMatching.ts`.
-   - Pendentes para Fase 3: `src/components/Header.tsx` (1.219 linhas), `src/components/JobDetailsModal.tsx` (1.194 linhas) e `src/components/PremiumCertificateModal.tsx` (917 linhas).
-8. **[BAIXA/MÉDIA] Sobreposições e Navegação Híbrida:**
-   - `Footer.tsx` vs `SiteFooter.tsx` e `DemoFeatureGuide.tsx` vs `DemoPageGuide.tsx` (ambos ativos em rotas distintas).
-   - `src/app/page.tsx` mantém fluxo SPA por `currentView` em paralelo às rotas dedicadas do App Router.
-   - Arquivos legados na raiz (`app.js`, `index.html`, `styles.css`).
+7. **[CONCLUÍDO na Fase 2 e Fase 3] Lógica de domínio/apresentação e fatiamento de UI:**
+   - Fase 2: extraídas regras puras de `src/app/perfil/page.tsx` para `src/domain/passportProfile.ts` e de `src/components/map/JobsInteractiveView.tsx` para `src/domain/jobMapMatching.ts`.
+   - Fase 3: `Header.tsx` fatiado em `header/HeaderDemoBanner.tsx`, `header/HeaderCommandPalette.tsx` e `header/HeaderSupportModal.tsx`; `JobDetailsModal.tsx` fatiado em `jobs/jobDetailsHelpers.ts` e `jobs/JobDetailsSections.tsx`.
+8. **[CONCLUÍDO na Fase 3] Sobreposições e Navegação Híbrida:**
+   - `Footer.tsx` e `SiteFooter.tsx` consolidados em `Footer.tsx` (`variant="floating" | "editorial"`) com wrapper compatível em `SiteFooter.tsx`.
+   - `DemoFeatureGuide.tsx` e `DemoPageGuide.tsx` unificados em `DemoGuide.tsx` + `demo/demoGuideContent.tsx` (com todos os hooks antes de retornos condicionais).
+   - `src/app/page.tsx` otimizado com `next/dynamic` (`ssr: false`) para todas as views autenticadas e remoção de import não utilizado (`LandingPage`).
+   - *(Legados inativos na raiz `app.js`, `index.html`, `styles.css` mantidos sem impacto no build Next.js).*
 
 ### 4.3 Consistência de Tipos e Bundle/Build
 9. **[CONCLUÍDO na Fase 2] Remoção dos 11 `as any` em 8 arquivos de apresentação:**
    - Substituídos por tipos estritos/unions (`JobApplicationModal.tsx`, `CoursesView.tsx`, `HoleriteSimulator.tsx`, `JobDetailsModal.tsx`, `JobsInteractiveView.tsx`, `RecruiterPublishVacancyTab.tsx`, `RecruiterDashboard.tsx`, `TracksView.tsx`), resultando em 0 ocorrências de `as any` em `src/`.
-10. **[MÉDIA] Peso do bundle client em `src/data/coursesData.ts` (~488 KB / 8.069 linhas):**
-    - Importado diretamente no client em múltiplas rotas (inclusive `LoginPage.tsx` apenas para `.length`), elevando o `First Load JS` (`/` ~357 kB, `/cursos` ~296 kB, `/login` ~259 kB).
+10. **[CONCLUÍDO na Fase 3] Otimização de bundle de `src/data/coursesData.ts`:**
+    - Extraídos `src/data/courseAliases.ts` (usado por `src/infrastructure/storage.ts`) e `src/data/catalogMeta.ts` (usado por `LoginPage.tsx`), além de carregamento dinâmico do `HeaderCommandPalette` e das views autenticadas de `src/app/page.tsx`.
 
 ---
 
@@ -109,7 +110,7 @@ O **SkillHub** é uma plataforma HR Tech voltada à empregabilidade jovem na **R
    - `src/domain/` desacoplado de `@/data/` via `CourseCatalogRef` / `CourseVideoCatalogInput` (`src/application/courseCatalogAdapter.ts`), e lógica pura de `certificateUtils.ts` movida para `src/domain/certificate.ts` + `src/infrastructure/qrCode.ts`.
    - Regras de `perfil/page.tsx` e `JobsInteractiveView.tsx` extraídas para `src/domain/passportProfile.ts` e `src/domain/jobMapMatching.ts`; `src/application/` isolada de `src/infrastructure/` e `@/data/mockData` / `@/data/recruiterMockData`.
    - Eliminados todos os 11 casts `as any` com tipos literais/unions de `src/types/index.ts`.
-3. **Fase 3 — Consolidação de UI, Rotas & Bundle [PENDENTE]:**
-   - Unificar `Footer.tsx` + `SiteFooter.tsx` e `DemoFeatureGuide.tsx` + `DemoPageGuide.tsx`.
-   - Fatiar `Header.tsx` (separar Command Palette/Busca) e `JobDetailsModal.tsx`.
-   - Migrar gradualmente `src/app/page.tsx` para rotas dedicadas App Router e otimizar carregamento de `coursesData.ts` (ex.: `catalogMeta` leve para `/login` ou Server Components).
+3. **Fase 3 — Consolidação de UI, Rotas & Bundle [CONCLUÍDA]:**
+   - Consolidados `Footer.tsx` + `SiteFooter.tsx` e unificados `DemoFeatureGuide.tsx` + `DemoPageGuide.tsx` em `DemoGuide.tsx` (`demo/demoGuideContent.tsx`) seguindo a regra dos hooks.
+   - Fatiados `Header.tsx` (`HeaderDemoBanner`, `HeaderCommandPalette` dinâmico, `HeaderSupportModal` dinâmico) e `JobDetailsModal.tsx` (`jobDetailsHelpers.ts`, `JobDetailsSections.tsx`).
+   - Otimizado `src/app/page.tsx` com `next/dynamic` (`ssr: false`) por view autenticada e extraídos `src/data/courseAliases.ts` + `src/data/catalogMeta.ts` para desacoplar `storage.ts` e `LoginPage.tsx` do catálogo completo `coursesData.ts`.
