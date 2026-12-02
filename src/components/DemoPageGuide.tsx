@@ -39,12 +39,7 @@ export default function DemoPageGuide() {
   const [isDismissed, setIsDismissed] = useState<boolean>(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
 
-  // Não renderizar se não estiver em Modo Demonstração, se não estiver logado ou na tela de login
-  if (!isDemoMode || !isAuthenticated || pathname === '/login') {
-    return null;
-  }
-
-  // Mapeamento contextual inteligente com base na rota ativa
+  // Mapeamento contextual inteligente com base na rota ativa (sempre antes de returns condicionais)
   const guideInfo: RouteGuideInfo = useMemo(() => {
     const isCompany = role === 'RECRUTADOR' || pathname?.includes('/dashboard/empresa');
 
@@ -275,6 +270,11 @@ export default function DemoPageGuide() {
       badges: ['Navegação Guiada', 'Modo Demonstração', 'Curitiba & RMC']
     };
   }, [pathname, role]);
+
+  // Não renderizar se não estiver em Modo Demonstração, se não estiver logado ou na tela de login
+  if (!isDemoMode || !isAuthenticated || pathname === '/login') {
+    return null;
+  }
 
   // Se o usuário ocultou a dica nesta página
   if (isDismissed) {

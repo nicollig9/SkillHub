@@ -483,7 +483,7 @@ export default function HoleriteSimulator() {
                   </label>
                   <select
                     value={tipoAdicional}
-                    onChange={(e) => setTipoAdicional(e.target.value as any)}
+                    onChange={(e) => setTipoAdicional(e.target.value as PayrollAdditionalType)}
                     className="w-full bg-slate-50 dark:bg-[#160F28] border border-slate-300 dark:border-purple-500/20 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:border-purple-500"
                   >
                     <option value="NENHUM">Nenhum adicional especial</option>

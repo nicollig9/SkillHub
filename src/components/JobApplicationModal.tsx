@@ -186,13 +186,13 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
         {/* Indicador de Etapas */}
         {!generatedProtocol && (
           <div className="bg-[#0F0C1D] px-6 py-3 border-b border-[#2D1B4E]/60 flex items-center justify-between text-xs">
-            {[
+            {([
               { num: 1, label: 'Confirmação' },
               { num: 2, label: 'Currículo' },
               { num: 3, label: 'Carta' },
               { num: 4, label: 'Triagem' },
               { num: 5, label: 'Revisão' }
-            ].map((s, idx) => (
+            ] as const).map((s, idx) => (
               <React.Fragment key={s.num}>
                 <div
                   className={`flex items-center gap-1.5 font-bold cursor-pointer transition-colors ${
@@ -202,7 +202,7 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
                       ? 'text-emerald-400'
                       : 'text-zinc-500'
                   }`}
-                  onClick={() => s.num < step && setStep(s.num as any)}
+                  onClick={() => s.num < step && setStep(s.num)}
                 >
                   <span
                     className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] border ${
@@ -756,7 +756,7 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
               {step > 1 ? (
                 <button
                   type="button"
-                  onClick={() => setStep((s) => (s - 1) as any)}
+                  onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4 | 5) : 1))}
                   className="px-4 py-2.5 rounded-xl bg-[#0F0C1D] border border-[#2D1B4E] hover:border-purple-500/50 text-zinc-300 hover:text-white font-bold text-xs flex items-center gap-1.5 transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -786,7 +786,7 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
                       showToast('Atenção', 'Crie seu currículo pelo botão acima ou selecione o Currículo SkillHub.', 'warning');
                       return;
                     }
-                    setStep((s) => (s + 1) as any);
+                    setStep((s) => (s < 5 ? ((s + 1) as 1 | 2 | 3 | 4 | 5) : 5));
                   }}
                   className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-purple-700 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-bold text-xs shadow-lg shadow-purple-950/40 flex items-center gap-1.5 transition-all hover:scale-105"
                 >

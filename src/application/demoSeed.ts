@@ -7,8 +7,13 @@ import {
   UserAccount,
   UserRole,
 } from '@/types';
-import { INITIAL_BADGES, INITIAL_STUDENT, INITIAL_VAGAS } from '@/data/mockData';
 import { CompletedModulesMap, QuizResultsMap } from '@/domain/courseProgress';
+
+export interface DemoSeedBase {
+  initialStudent: Student;
+  initialBadges: Badge[];
+  initialVacancies: JobVacancy[];
+}
 
 export interface DemoSessionBundle {
   account: UserAccount;
@@ -28,8 +33,14 @@ export interface DemoSessionBundle {
 export function buildDemoSessionData(
   targetRole: UserRole,
   profileType: CandidateProfileType,
+  seedBase: DemoSeedBase,
   customName?: string
 ): DemoSessionBundle {
+  const {
+    initialStudent: INITIAL_STUDENT,
+    initialBadges: INITIAL_BADGES,
+    initialVacancies: INITIAL_VAGAS,
+  } = seedBase;
   const isCompany = targetRole === 'RECRUTADOR';
   const studentName = 'Lucas Andrade';
 

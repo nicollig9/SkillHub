@@ -5,6 +5,7 @@ import { UserRole, CandidateProfileType, UserAccount, Student, JobVacancy, Badge
 import { INITIAL_STUDENT, INITIAL_VAGAS, INITIAL_BADGES, INITIAL_APPLICATIONS, INITIAL_GUARDRAILS_LOGS } from '@/data/mockData';
 import { COURSES, resolveCourseAlias as resolveCourseAliasFromData } from '@/data/coursesData';
 import { calculateCourseProgress, getCourseCompletedModuleIds } from '@/domain/courseProgress';
+import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
 import {
   calculateBadgeMatchCount,
   filterVacanciesByBairro,
@@ -341,11 +342,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const course = COURSES.find((c) => c.id === resolvedId || c.id === rawId);
       if (!course) continue;
 
-      const completedInCourse = getCourseCompletedModuleIds(course.id, completedModules);
+      const completedInCourse = getCourseCompletedModuleIds(course.id, completedModules, COURSE_CATALOG_REF);
       const { percentage: progress, isCompleted } = calculateCourseProgress(
         course.id,
         completedModules,
-        quizResults
+        quizResults,
+        COURSE_CATALOG_REF
       );
 
       list.push({
@@ -632,7 +634,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     if (isDemo) {
       setCandidateProfileType(profileType);
-      const demo = buildDemoSessionData(targetRole, profileType, name);
+      const demo = buildDemoSessionData(
+        targetRole,
+        profileType,
+        {
+          initialStudent: INITIAL_STUDENT,
+          initialBadges: INITIAL_BADGES,
+          initialVacancies: INITIAL_VAGAS,
+        },
+        name
+      );
       persistSession(demo.account);
       setCurrentUser(demo.account);
       setCompletedModules(demo.completedModules);
@@ -728,6 +739,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         email: cleanEmail,
         profileType,
         name,
+        defaults: {
+          initialStudent: INITIAL_STUDENT,
+          initialBadges: INITIAL_BADGES,
+        },
       });
 
       persistSession(newAccount);
@@ -767,7 +782,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCandidateProfileType(data.profileType);
 
     const { cleanEmail, cleanUsername, account, student: newStudent, initialRecord, minorLog } =
-      buildCandidateRegistration(data);
+      buildCandidateRegistration(data, {
+        initialStudent: INITIAL_STUDENT,
+        initialBadges: INITIAL_BADGES,
+      });
 
     persistSession(account);
     setCurrentUser(account);
