@@ -30,24 +30,24 @@ O **SkillHub** é uma plataforma HR Tech voltada à empregabilidade jovem na **R
   - `/` (`page.tsx`): Entrada híbrida (renderiza visões via `currentView` como SPA).
   - Auth: `/login`, `/cadastro`.
   - Painéis: `/dashboard` (redirect), `/dashboard/candidato`, `/dashboard/empresa`.
-  - Aprendizagem: `/cursos`, `/cursos/[id]`, `/trilhas`, `/minhas-trilhas`.
-  - Empregabilidade & Ferramentas: `/vagas`, `/holerite`, `/salario` (redirect), `/curriculo`, `/perfil`, `/sobre`.
+  - Aprendizagem: `/cursos`, `/cursos/[id]`, `/trilhas`, `/minhas-trilhas` (redirect para `/trilhas`).
+  - Empregabilidade & Ferramentas: `/vagas`, `/holerite`, `/salario` (redirect), `/curriculo` (formulário de alto contraste e prévia A4), `/perfil`, `/sobre`.
   - Validação Pública: `/validar`, `/validar/[codigo]`.
   - API Route: `/api/course-image`.
 - **`src/domain/` (Regras Puras de Domínio):**
-  - `certificate.ts`, `courseProgress.ts`, `courseQuiz.ts`, `courseVideoConfig.ts`, `jobMapMatching.ts`, `passportProfile.ts`, `payrollCalculator.ts`, `recruitmentMatching.ts`, `trackJourney.ts`.
+  - `badgeEligibility.ts` (critérios explícitos de desbloqueio e elegibilidade dos selos oficiais: conclusão dos cursos vinculados + nota >= 70%), `certificate.ts`, `courseProgress.ts`, `courseQuiz.ts` (correção de quiz, formatação de tempo e regra `canUnlockCourseQuiz` sem atalho de pular tempo), `courseVideoConfig.ts`, `jobMapMatching.ts`, `passportProfile.ts`, `payrollCalculator.ts`, `recruitmentMatching.ts`, `trackJourney.ts` (jornada passo a passo, foco prático, entregável/critério de evolução, selos e conexão com vagas da RMC).
 - **`src/application/` (Casos de Uso / Orquestração):**
-  - `authUseCases.ts`, `courseActions.ts`, `courseCatalogAdapter.ts`, `demoSeed.ts`, `navigationSync.ts`, `recruiterExport.ts`, `recruitmentActions.ts`.
+  - `authUseCases.ts`, `courseActions.ts`, `courseCatalogAdapter.ts`, `demoSeed.ts`, `navigationSync.ts`, `recruiterExport.ts`, `recruitmentActions.ts`, `trackCatalogAdapter.ts`.
 - **`src/infrastructure/` (Persistência e Adaptadores):**
   - `qrCode.ts`, `storage.ts`, `userStorage.ts`.
 - **`src/utils/`:**
   - `certificateUtils.ts` (fachada de compatibilidade que delega regras puras para `src/domain/certificate.ts` e geração de QR Code para `src/infrastructure/qrCode.ts`).
 - **`src/context/AppContext.tsx`:** Estado global (`AppProvider` / `useApp`) atuando como fachada reativa sobre `src/application/` e `src/infrastructure/`.
 - **`src/data/`:** `coursesData.ts` (~8.005 linhas), `courseAliases.ts` (aliases leves sem catálogo), `catalogMeta.ts` (contagens leves para `/login`), `jobsData.ts`, `mockData.ts`, `recruiterMockData.ts`.
-- **`src/types/index.ts`:** Contratos e interfaces centrais do domínio.
+- **`src/types/index.ts`:** Contratos e interfaces centrais do domínio (incluindo `CourseVideoItem` compartilhado entre `Course`, `TrackStep` e `TrackJourneyStep`).
 - **`src/components/`:**
-  - Navegação e Guias: `Header.tsx` (~760 linhas), `header/HeaderDemoBanner.tsx`, `header/HeaderCommandPalette.tsx`, `header/HeaderSupportModal.tsx`, `Sidebar.tsx`, `Footer.tsx` (unificado com variante `editorial`), `SiteFooter.tsx` (wrapper compatível), `ToastContainer.tsx`, `DemoGuide.tsx`, `demo/demoGuideContent.tsx`, `DemoPageGuide.tsx` e `DemoFeatureGuide.tsx` (wrappers compatíveis).
-  - Fluxo do Aluno: `StudentDashboard.tsx`, `CoursesView.tsx`, `CourseViewer.tsx` (847 linhas; `CourseView.tsx` é re-export), `course/CourseHeroHeader.tsx`, `course/CourseModulesOverview.tsx`, `course/CourseVideoPlayers.tsx`, `course/CourseQuizSection.tsx`, `MyCoursesView.tsx`, `MyEvaluationsView.tsx`, `TracksView.tsx`, `tracks/TrackJourneyTimeline.tsx`, `BadgeWallet.tsx`, `PremiumCertificateModal.tsx`, `HoleriteSimulator.tsx`, `OrcamentoMindMap.tsx`.
+  - Navegação e Guias: `Header.tsx` (menu do perfil enxuto com `Sobre o SkillHub`, `Reiniciar Demonstração` e `Sair da Conta`), `header/HeaderDemoBanner.tsx`, `header/HeaderCommandPalette.tsx`, `header/HeaderSupportModal.tsx`, `Sidebar.tsx`, `Footer.tsx` (unificado com variante `editorial`), `SiteFooter.tsx` (wrapper compatível), `ToastContainer.tsx`, `DemoGuide.tsx`, `demo/demoGuideContent.tsx`, `DemoPageGuide.tsx` e `DemoFeatureGuide.tsx` (wrappers compatíveis).
+  - Fluxo do Aluno: `StudentDashboard.tsx`, `CoursesView.tsx`, `CourseViewer.tsx` (845 linhas; `CourseView.tsx` é re-export), `course/CourseHeroHeader.tsx`, `course/CourseModulesOverview.tsx`, `course/CourseVideoPlayers.tsx`, `course/CourseQuizSection.tsx`, `MyCoursesView.tsx`, `MyEvaluationsView.tsx`, `TracksView.tsx` (filtros enxutos por busca, status e nível), `tracks/TrackJourneyTimeline.tsx`, `BadgeWallet.tsx` (carteira LGPD e galeria com desbloqueio condicionado a `badgeEligibility.ts`), `PremiumCertificateModal.tsx` (Frente & Verso em fluxo limpo sem confetes nem alturas fixas), `HoleriteSimulator.tsx`, `OrcamentoMindMap.tsx`.
   - Vagas e Mapas: `CuritibaProximityMap.tsx`, `map/JobsInteractiveView.tsx`, `map/LeafletJobsMap.tsx`, `JobDetailsModal.tsx` (~324 linhas), `jobs/jobDetailsHelpers.ts`, `jobs/JobDetailsSections.tsx`, `JobApplicationModal.tsx`.
   - Empresa/RH & Auth: `RecruiterDashboard.tsx` (854 linhas), `recruiter/RecruiterPublishVacancyTab.tsx`, `recruiter/RecruiterActiveSearchTab.tsx`, `recruiter/RecruiterKanbanTab.tsx`, `recruiter/RecruiterEmployerBrandTab.tsx`, `recruiter/RecruiterModals.tsx`, `DashboardRoute.tsx`, `LoginPage.tsx`, `LandingPage.tsx`.
 

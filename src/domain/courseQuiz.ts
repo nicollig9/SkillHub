@@ -56,3 +56,14 @@ export function formatStudyTime(seconds: number): string {
   const secs = safeSeconds % 60;
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 }
+
+/**
+ * Regra pura de elegibilidade para liberar a prova/quiz do curso após o tempo mínimo.
+ */
+export function canUnlockCourseQuiz(
+  hasReadingTimer: boolean,
+  timeLeftSeconds: number
+): boolean {
+  if (!hasReadingTimer) return true;
+  return timeLeftSeconds <= 0;
+}

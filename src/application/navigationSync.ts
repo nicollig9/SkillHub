@@ -28,8 +28,7 @@ export function resolveViewFromPathname(pathname: string | null): SyncedAppView 
   if (pathname === '/dashboard/empresa') return 'RECRUTADOR_RH';
   if (pathname === '/cursos') return 'CURSOS_DISPONIVEIS';
   if (pathname.startsWith('/cursos/')) return 'CURSO_DETALHE';
-  if (pathname === '/trilhas') return 'TRILHAS_DISPONIVEIS';
-  if (pathname === '/minhas-trilhas') return 'MINHAS_TRILHAS';
+  if (pathname === '/trilhas' || pathname === '/minhas-trilhas') return 'TRILHAS_DISPONIVEIS';
   if (pathname === '/vagas') return 'MAPA_PROXIMIDADE';
   if (pathname === '/holerite' || pathname === '/salario') return 'HOLERITE';
   if (pathname === '/perfil') return 'BADGES_PERFIL';

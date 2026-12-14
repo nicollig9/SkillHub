@@ -110,6 +110,16 @@ export interface CourseModule {
   };
 }
 
+export interface CourseVideoItem {
+  title: string;
+  subtitle?: string;
+  url: string;
+  youtubeId: string;
+  autoPlay?: boolean;
+  badge?: string;
+  description?: string;
+}
+
 export interface Course {
   id: string;
   trackId: string;
@@ -139,15 +149,7 @@ export interface Course {
   visible?: boolean;
   videoUrl?: string;
   youtubeId?: string;
-  videos?: {
-    title: string;
-    subtitle?: string;
-    url: string;
-    youtubeId: string;
-    autoPlay?: boolean;
-    badge?: string;
-    description?: string;
-  }[];
+  videos?: CourseVideoItem[];
 }
 
 export interface TrackStep {
@@ -158,6 +160,9 @@ export interface TrackStep {
   courseId: string;
   hours: number;
   badge?: string;
+  practicalScenario?: string;
+  deliverable?: string;
+  videos?: CourseVideoItem[];
 }
 
 export interface Track {
