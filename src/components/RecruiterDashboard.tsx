@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
 import { BAIRROS_CURITIBA } from '@/data/mockData';
 import {
@@ -77,7 +77,7 @@ import {
 export type { KanbanStage, KanbanCandidate, ActiveSearchCandidate };
 
 export default function RecruiterDashboard() {
-  const { student, vagas, badges, applications, addNewVacancy, currentUser, showToast } = useApp();
+  const { student, vagas, badges, applications, addNewVacancy, currentUser, showToast, isDemoMode } = useApp();
 
   // Abas do Gestor (apenas 4, com ícone limpo lucide-react sem emoji duplicado)
   const [activeTab, setActiveTab] = useState<'PUBLICAR_VAGA' | 'BUSCA_ATIVA' | 'KANBAN' | 'MARCA_EMPREGADORA'>('PUBLICAR_VAGA');
@@ -87,6 +87,21 @@ export default function RecruiterDashboard() {
   // =========================================================================
   const [companyData, setCompanyData] = useState<CompanyPreset>(REAL_COMPANIES_RMC[0]);
   const [showEditCompanyModal, setShowEditCompanyModal] = useState(false);
+
+  // Sincroniza dados reais da empresa autenticada no Supabase (quando fora do modo demo)
+  useEffect(() => {
+    const emp = currentUser?.empresaData;
+    if (!emp || isDemoMode) return;
+    setCompanyData((prev) => ({
+      ...prev,
+      cnpj: emp.cnpj || prev.cnpj,
+      razaoSocial: emp.razaoSocial || prev.razaoSocial,
+      nomeFantasia: emp.nomeFantasia || emp.razaoSocial || prev.nomeFantasia,
+      bairro: currentUser?.bairro || prev.bairro,
+      emailCorporativo: currentUser?.email || prev.emailCorporativo,
+      responsavelRH: emp.responsavelRh || prev.responsavelRH,
+    }));
+  }, [currentUser, isDemoMode]);
 
   // Formulário de Edição do Modal
   const [editCnpj, setEditCnpj] = useState(companyData.cnpj);
@@ -347,7 +362,7 @@ export default function RecruiterDashboard() {
     }
 
     const result = addNewVacancy({
-      idEmpresa: 101,
+      idEmpresa: currentUser?.empresaData?.idEmpresa || 101,
       empresaNome: companyData.nomeFantasia || companyData.razaoSocial,
       empresaCnpjMasked: companyData.cnpj,
       titulo: vagaCargo,

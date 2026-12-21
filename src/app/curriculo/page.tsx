@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Header from '@/components/Header';
 import LoginPage from '@/components/LoginPage';
@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 
 export default function CurriculoPage() {
-  const { student, badges, isAuthenticated } = useApp();
+  const { student, currentUser, badges, isAuthenticated } = useApp();
 
   // Form states initialized with student data
   const [nome, setNome] = useState(student?.nome || 'Lucas Silva Oliveira');
@@ -41,7 +41,26 @@ export default function CurriculoPage() {
   const [escolaridade, setEscolaridade] = useState(
     `${student?.escolaridade || 'Ensino Médio'} • ${student?.turnoEscola || 'Turno Manhã'} (Em andamento)`
   );
-  const [instituicao, setInstituicao] = useState('Colégio Estadual do Paraná (CEP)');
+  const [instituicao, setInstituicao] = useState(
+    currentUser?.estagiarioData?.instituicaoEnsino || 'Colégio Estadual do Paraná (CEP)'
+  );
+
+  useEffect(() => {
+    if (!student?.email) return;
+    setNome(student.nome || '');
+    setEmail(student.email || '');
+    if (student.telefoneMasked) setTelefone(student.telefoneMasked);
+    setCidadeBairro(
+      `${student.endereco?.bairro || 'Curitiba'}, ${student.endereco?.cidade || 'Curitiba'} - ${student.endereco?.estado || 'PR'}`
+    );
+    if (student.idade) setIdade(`${student.idade} anos`);
+    setEscolaridade(
+      `${student.escolaridade || 'Ensino Médio'} • ${student.turnoEscola || 'Turno Manhã'} (Em andamento)`
+    );
+    if (currentUser?.estagiarioData?.instituicaoEnsino) {
+      setInstituicao(currentUser.estagiarioData.instituicaoEnsino);
+    }
+  }, [student, currentUser]);
   const [competencias, setCompetencias] = useState([
     'Comunicação Não-Violenta e Empatia',
     'Microsoft Excel & Google Planilhas',

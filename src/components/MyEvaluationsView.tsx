@@ -41,7 +41,7 @@ interface EvaluationItem {
 }
 
 export default function MyEvaluationsView() {
-  const { student, quizResults, openCourse, setCurrentView, showToast } = useApp();
+  const { student, quizResults, quizExecutions, isLoadingQuizHistory, isDemoMode, openCourse, setCurrentView, showToast } = useApp();
 
   // Estados de busca, filtro e interatividade
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,6 +56,29 @@ export default function MyEvaluationsView() {
   // Mescla dinamicamente qualquer teste realizado na sessão ativa
   const evaluations: EvaluationItem[] = useMemo(() => {
     const list = [...baseEvaluations];
+
+    if (!isDemoMode && quizExecutions.length > 0) {
+      quizExecutions.forEach((exec) => {
+        const matchedCourse = COURSES.find(c => c.id === exec.course_id);
+        list.push({
+          courseId: exec.course_id,
+          courseTitle: matchedCourse?.title || exec.course_id.replace(/-/g, ' '),
+          badgeName: exec.badge_titulo || matchedCourse?.badgeName || 'Badge Oficial',
+          badgeIconColor: exec.aprovado ? 'text-emerald-400' : 'text-amber-400',
+          badgeBgColor: exec.aprovado ? 'from-emerald-600/30 to-teal-900/40 border-emerald-500/40' : 'from-amber-600/30 to-orange-900/40 border-amber-500/40',
+          date: exec.created_at ? new Date(exec.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '-',
+          score: Number(exec.nota),
+          passed: Boolean(exec.aprovado),
+          questionsCount: exec.total_questoes || matchedCourse?.quiz?.length || 5,
+          correctCount: exec.acertos ?? Math.round(((Number(exec.nota) / 100) * (matchedCourse?.quiz?.length || 5))),
+          codeVerificador: exec.codigo_validacao || undefined,
+          attemptsUsed: 1,
+          maxAttempts: 3,
+          category: matchedCourse?.category || 'Desenvolvimento Geral'
+        });
+      });
+      return list;
+    }
 
     Object.entries(quizResults || {}).forEach(([courseId, result]) => {
       const existingIdx = list.findIndex(e => e.courseId === courseId);
@@ -86,7 +109,7 @@ export default function MyEvaluationsView() {
     });
 
     return list;
-  }, [baseEvaluations, quizResults]);
+  }, [baseEvaluations, isDemoMode, quizExecutions, quizResults]);
 
   // Cálculos do Painel Superior
   const totalEvaluations = evaluations.length;
