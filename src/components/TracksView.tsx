@@ -3,28 +3,41 @@
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { TRACKS, COURSES } from '@/data/coursesData';
+import { calculateTrackProgress } from '@/domain/courseProgress';
+import { buildTrackJourney } from '@/domain/trackJourney';
+import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
+import TrackJourneyTimeline from '@/components/tracks/TrackJourneyTimeline';
 import { Track, CandidateProfileType } from '@/types';
 import { 
   GraduationCap, 
   Clock, 
   Award, 
-  ArrowRight, 
   CheckCircle2, 
   BookOpen, 
   Sparkles,
   ChevronDown,
   ChevronUp,
-  Play,
   MapPin,
   Search,
   Target,
   Layers,
-  Compass,
-  Check
+  Compass
 } from 'lucide-react';
 
 export default function TracksView() {
-  const { openCourse, candidateProfileType, completedModules, quizResults, student } = useApp();
+  const { openCourse, candidateProfileType, completedModules, quizResults, student, currentView } = useApp();
+
+  // Modo de exibição: Catálogo Completo ("Explorar Trilhas") ou Apenas em Andamento ("Minhas Trilhas")
+  const [activeTab, setActiveTab] = useState<'CATALOGO' | 'MINHAS'>('CATALOGO');
+
+  // Sincronizar com a rota/visão ativa (Minhas Trilhas vs Explorar Trilhas)
+  React.useEffect(() => {
+    if (currentView === 'MINHAS_TRILHAS') {
+      setActiveTab('MINHAS');
+    } else if (currentView === 'TRILHAS_DISPONIVEIS' || currentView === 'TRILHAS') {
+      setActiveTab('CATALOGO');
+    }
+  }, [currentView]);
 
   // Cards recolhidos por padrão (accordion)
   const [expandedTrackId, setExpandedTrackId] = useState<string | null>(null);
@@ -43,26 +56,9 @@ export default function TracksView() {
     setExpandedTrackId(expandedTrackId === trackId ? null : trackId);
   };
 
-  // Verificação de conclusão de curso
-  const isCourseCompleted = (courseId: string) => {
-    if (quizResults[courseId]?.passed) return true;
-    if (student?.badgesEarned?.some((b) => b.badgeId === courseId)) return true;
-    const course = COURSES.find((c) => c.id === courseId);
-    if (course && completedModules[courseId] && completedModules[courseId].length >= course.modules.length) {
-      return true;
-    }
-    return false;
-  };
-
-  // Cálculo de progresso de cada trilha
+  // Cálculo de progresso de cada trilha centralizado no domínio
   const getTrackProgress = (track: Track) => {
-    const total = track.steps ? track.steps.length : track.coursesCount;
-    if (total === 0) return { completed: 0, total: 0, percentage: 0 };
-
-    const stepCourseIds = track.steps ? track.steps.map((s) => s.courseId) : track.courseIds;
-    const completed = stepCourseIds.filter((id) => isCourseCompleted(id)).length;
-    const percentage = Math.round((completed / total) * 100);
-    return { completed, total, percentage };
+    return calculateTrackProgress(track, quizResults, completedModules, COURSE_CATALOG_REF);
   };
 
   // Estilos de badge por nível
@@ -93,6 +89,14 @@ export default function TracksView() {
 
   // Filtragem de trilhas
   const filteredTracks = TRACKS.filter((track) => {
+    // Filtro por aba: Minhas Trilhas só exibe trilhas com progresso real do aluno
+    if (activeTab === 'MINHAS') {
+      const { completed } = getTrackProgress(track);
+      const stepIds = track.steps ? track.steps.map((s) => s.courseId) : track.courseIds;
+      const hasProgress = completed > 0 || stepIds.some((id) => (completedModules[id]?.length || 0) > 0);
+      if (!hasProgress) return false;
+    }
+
     // Filtro por perfil
     const matchesAudience = 
       selectedAudience === 'TODOS' ||
@@ -228,7 +232,7 @@ export default function TracksView() {
             <span className="text-xs font-bold text-slate-800 dark:text-zinc-400 shrink-0">Para quem:</span>
             <select
               value={selectedAudience}
-              onChange={(e) => setSelectedAudience(e.target.value as any)}
+              onChange={(e) => setSelectedAudience(e.target.value as CandidateProfileType | 'TODOS')}
               className="w-full bg-white dark:bg-[#0D0818] border border-slate-300 dark:border-[#2D1B4E] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-purple-600"
             >
               <option value="TODOS">Todos os Públicos</option>
@@ -288,16 +292,45 @@ export default function TracksView() {
       {/* ===================================================== */}
       <div className="space-y-4">
         {filteredTracks.length === 0 ? (
-          <div className="text-center py-12 bg-[#140E24] rounded-2xl border border-[#2D1B4E] p-6 space-y-2">
-            <p className="text-base font-bold text-white">Nenhuma trilha encontrada</p>
-            <p className="text-xs text-zinc-400">Tente ajustar seus termos de pesquisa ou filtros selecionados.</p>
+          <div className="text-center py-12 bg-white dark:bg-[#140E24] rounded-2xl border border-slate-300 dark:border-[#2D1B4E] p-6 space-y-3">
+            <Layers className="w-10 h-10 text-purple-400 mx-auto" />
+            <p className="text-base font-bold text-slate-900 dark:text-white">
+              {activeTab === 'MINHAS' ? 'Nenhuma trilha em andamento' : 'Nenhuma trilha encontrada'}
+            </p>
+            <p className="text-xs text-slate-600 dark:text-zinc-400 max-w-md mx-auto">
+              {activeTab === 'MINHAS' 
+                ? 'Você ainda não iniciou nenhuma trilha de qualificação. Escolha uma das trilhas disponíveis no catálogo para começar seu aprendizado e conquistar selos de especialista!'
+                : 'Tente ajustar seus termos de pesquisa ou filtros selecionados.'}
+            </p>
+            {activeTab === 'MINHAS' && (
+              <button
+                onClick={() => setActiveTab('CATALOGO')}
+                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow transition-all inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Compass className="w-4 h-4" />
+                <span>Explorar Trilhas Disponíveis</span>
+              </button>
+            )}
           </div>
         ) : (
           filteredTracks.map((track) => {
             const isExpanded = expandedTrackId === track.id;
             const levelInfo = getLevelBadge(track.level);
-            const { completed, total, percentage } = getTrackProgress(track);
-            const steps = track.steps || [];
+            const journey = buildTrackJourney(
+              track,
+              quizResults,
+              completedModules,
+              COURSE_CATALOG_REF
+            );
+            const {
+              completedCount,
+              totalSteps,
+              percentage,
+              completedHours,
+              totalHours,
+              nextStep,
+              isCompleted: isTrackCompleted,
+            } = journey;
 
             return (
               <div
@@ -332,11 +365,13 @@ export default function TracksView() {
                       </span>
                       <span className="text-xs font-semibold text-zinc-400 flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5 text-zinc-400" />
-                        <span>{track.hoursTotal}h Totais</span>
+                        <span>
+                          {completedHours}h / {totalHours}h
+                        </span>
                       </span>
                       <span className="text-xs font-semibold text-zinc-400 flex items-center gap-1">
                         <BookOpen className="w-3.5 h-3.5 text-purple-400" />
-                        <span>{track.coursesCount} Cursos</span>
+                        <span>{totalSteps} Etapas</span>
                       </span>
                     </div>
 
@@ -379,17 +414,31 @@ export default function TracksView() {
                     </div>
                   </div>
 
-                  {/* Linha Inferior: Barra de Progresso Visual Simples */}
+                  {/* Linha Inferior: Barra de Progresso Visual e Próximo Passo */}
                   <div className="pt-2 border-t border-slate-300 dark:border-[#2D1B4E]/40 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-zinc-400">
                       <span className="font-medium">
-                        {completed} de {total} {total === 1 ? 'Curso concluído' : 'Cursos concluídos'}
+                        {completedCount} de {totalSteps}{' '}
+                        {totalSteps === 1 ? 'etapa concluída' : 'etapas concluídas'} ({completedHours}h de{' '}
+                        {totalHours}h)
                       </span>
-                      <span className="font-bold text-zinc-300">
-                        {percentage}% concluído
-                      </span>
+                      <div className="flex items-center gap-3">
+                        {isTrackCompleted ? (
+                          <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Trilha Concluída!</span>
+                          </span>
+                        ) : nextStep ? (
+                          <span className="text-amber-700 dark:text-amber-300 font-semibold hidden sm:inline">
+                            Próximo: Etapa #{nextStep.step.stepNumber} — {nextStep.step.title}
+                          </span>
+                        ) : null}
+                        <span className="font-bold text-slate-900 dark:text-zinc-200">
+                          {percentage}% concluído
+                        </span>
+                      </div>
                     </div>
-                    <div className="w-full h-2 bg-[#0D0818] rounded-full overflow-hidden border border-[#2D1B4E]/60">
+                    <div className="w-full h-2 bg-slate-200 dark:bg-[#0D0818] rounded-full overflow-hidden border border-slate-300 dark:border-[#2D1B4E]/60">
                       <div
                         className="h-full bg-gradient-to-r from-[#6D28D9] via-[#8B5CF6] to-emerald-400 transition-all duration-500 rounded-full"
                         style={{ width: `${percentage}%` }}
@@ -402,161 +451,11 @@ export default function TracksView() {
                 {/* CONTEÚDO EXPANDIDO: LINHA DO TEMPO / ETAPAS           */}
                 {/* ===================================================== */}
                 {isExpanded && (
-                  <div className="mt-6 pt-6 border-t border-slate-300 dark:border-[#2D1B4E]/60 space-y-6">
-                    
-                    {/* Cabeçalho da Linha do Tempo */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
-                        <Layers className="w-4 h-4 text-purple-400" />
-                        <span>Sequência Pedagógica da Trilha ({steps.length} Etapas)</span>
-                      </div>
-                      <div className="text-[11px] text-zinc-400">
-                        Conclua cada etapa em ordem para absorver o conhecimento estruturado.
-                      </div>
-                    </div>
-
-                    {/* Fluxo Visual Sequencial (Etapa 1 ➔ Etapa 2 ➔ Etapa 3) */}
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
-                      {steps.map((s, i) => (
-                        <React.Fragment key={s.stepNumber}>
-                          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#100A1D] border border-[#2D1B4E] text-xs shrink-0">
-                            <span className="font-extrabold text-purple-300">Etapa #{s.stepNumber}</span>
-                            <span className="text-zinc-300 font-medium truncate max-w-[180px]">{s.title}</span>
-                          </div>
-                          {i < steps.length - 1 && (
-                            <span className="text-purple-400/80 font-black text-sm shrink-0 px-0.5">➔</span>
-                          )}
-                        </React.Fragment>
-                      ))}
-                    </div>
-
-                    {/* Timeline de Etapas */}
-                    <div className="space-y-4">
-                      {steps.map((step, idx) => {
-                        const stepCompleted = isCourseCompleted(step.courseId);
-                        const isLast = idx === steps.length - 1;
-
-                        return (
-                          <div key={step.stepNumber} className="relative">
-                            
-                            {/* Card da Etapa */}
-                            <div className="bg-slate-50 dark:bg-[#100A1D] border border-slate-300 dark:border-[#2D1B4E] hover:border-purple-500/40 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all">
-                              
-                              <div className="flex items-start gap-3.5">
-                                {/* Indicador Visual do Passo */}
-                                <div className="shrink-0 mt-0.5">
-                                  {stepCompleted ? (
-                                    <div className="w-8 h-8 rounded-xl bg-emerald-950/80 border border-emerald-500/50 flex items-center justify-center text-emerald-400 shadow">
-                                      <Check className="w-4 h-4 stroke-[3]" />
-                                    </div>
-                                  ) : (
-                                    <div className="w-8 h-8 rounded-xl bg-[#1F1535] border border-[#2D1B4E] flex items-center justify-center text-xs font-bold text-zinc-300">
-                                      #{step.stepNumber}
-                                    </div>
-                                  )}
-                                </div>
-
-                                {/* Textos da Etapa */}
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[11px] font-bold text-purple-300">
-                                      Etapa #{step.stepNumber}
-                                    </span>
-                                    <span className="text-[10px] text-zinc-400 flex items-center gap-1">
-                                      <Clock className="w-3 h-3 text-zinc-400" />
-                                      <span>{step.hours}h</span>
-                                    </span>
-                                    {stepCompleted ? (
-                                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-2 py-0.5 rounded-md">
-                                        <CheckCircle2 className="w-3 h-3" />
-                                        <span>Etapa Concluída</span>
-                                      </span>
-                                    ) : (
-                                      <span className="text-[10px] font-medium text-zinc-400 bg-[#171126] border border-[#2D1B4E] px-2 py-0.5 rounded-md">
-                                        Etapa Disponível
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <h3 className="text-sm font-bold text-white">
-                                    {step.title}
-                                  </h3>
-
-                                  {step.subtitle && (
-                                    <p className="text-xs text-zinc-400 font-medium">
-                                      {step.subtitle}
-                                    </p>
-                                  )}
-
-                                  <p className="text-xs text-zinc-300/90 leading-relaxed pt-0.5">
-                                    {step.description}
-                                  </p>
-                                </div>
-                              </div>
-
-                              {/* Ação da Etapa */}
-                              <div className="shrink-0 flex items-center gap-2 self-end md:self-center">
-                                <button
-                                  type="button"
-                                  onClick={() => openCourse(step.courseId)}
-                                  className="flex items-center gap-2 bg-gradient-to-r from-[#6D28D9] to-[#8B5CF6] hover:from-[#7C3AED] hover:to-[#9D4EDD] text-white font-bold px-4 py-2 rounded-xl text-xs shadow-md transition-all transform hover:scale-[1.02]"
-                                >
-                                  <Play className="w-3 h-3 fill-current text-amber-300" />
-                                  <span>{stepCompleted ? 'Revisar Conteúdo' : 'Iniciar Etapa'}</span>
-                                </button>
-                              </div>
-
-                            </div>
-
-                            {/* Conector Visual entre Etapas */}
-                            {!isLast && (
-                              <div className="flex justify-center my-1.5">
-                                <div className="text-[11px] text-purple-400/60 font-bold flex items-center gap-1">
-                                  <span>↓</span>
-                                </div>
-                              </div>
-                            )}
-
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Box de Selo Final e Premiação Oficial */}
-                    <div className="p-4 sm:p-5 rounded-2xl bg-[#171126] border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-2xl bg-amber-950/60 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
-                          <Award className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="text-xs font-bold text-white">
-                            Selo Oficial de Especialista
-                          </div>
-                          <div className="text-xs text-amber-300 font-bold">
-                            {track.badgeReward}
-                          </div>
-                          <div className="text-[11px] text-zinc-400 mt-0.5">
-                            Conclua todas as {steps.length} etapas desta trilha para emitir o selo e enriquecer seu currículo no SkillHub.
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const firstUnfinished = steps.find((s) => !isCourseCompleted(s.courseId)) || steps[0];
-                          if (firstUnfinished) {
-                            openCourse(firstUnfinished.courseId);
-                          }
-                        }}
-                        className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 bg-[#2D164E] hover:bg-[#3D1E68] border border-purple-500/40 text-purple-200 hover:text-white font-bold px-4 py-2 rounded-xl text-xs transition-all"
-                      >
-                        <span>Começar Trilha Agora</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                  </div>
+                  <TrackJourneyTimeline
+                    track={track}
+                    journey={journey}
+                    onOpenCourse={openCourse}
+                  />
                 )}
 
               </div>

@@ -15,6 +15,11 @@ node_modules/
 # production
 /build
 
+# archives
+*.zip
+*.rar
+*.tar.gz
+
 # misc
 .DS_Store
 *.pem
