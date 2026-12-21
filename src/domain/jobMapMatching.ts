@@ -22,6 +22,7 @@ export interface JobMapFilterCriteria {
   selectedArea: string;
   maxDistanceKm: number;
   sortBy: JobSortBy;
+  excludedContractTypes?: string[];
 }
 
 export function computeJobDistancesMap<T extends Pick<MapFilterableJob, 'id' | 'lat' | 'lng'>>(
@@ -68,6 +69,10 @@ export function filterAndSortJobOpportunities<T extends MapFilterableJob>(
       }
 
       if (criteria.selectedModality !== 'TODAS' && job.modality !== criteria.selectedModality) {
+        return false;
+      }
+
+      if (criteria.excludedContractTypes?.includes(job.contractType)) {
         return false;
       }
 

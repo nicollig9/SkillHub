@@ -48,8 +48,9 @@ export default function StudentDashboard() {
   // 2. Badges Reais Validadas
   const badgesCount = badgesConquistadas.length;
 
-  // 3. Cursos em Andamento (ou total ativos)
+  // 3. Cursos em Andamento (prioriza em andamento; se todos foram concluídos, exibe os iniciados/concluídos)
   const activeCourses = cursosInscritos.filter((c) => c.status === 'em_andamento');
+  const displayedCourses = activeCourses.length > 0 ? activeCourses : cursosInscritos;
 
   // 4. Vagas Recomendadas para o perfil
   const recommendedJobs = vagas
@@ -287,8 +288,8 @@ export default function StudentDashboard() {
           </button>
         </div>
 
-        {/* Empty State Elegante se o usuário não iniciou nenhum curso */}
-        {activeCourses.length === 0 ? (
+        {/* Empty State Elegante apenas quando o usuário não iniciou nenhum curso */}
+        {displayedCourses.length === 0 ? (
           <div className="bg-slate-50/70 dark:bg-slate-950/40 border border-dashed border-slate-300 dark:border-purple-500/20 rounded-2xl p-8 sm:p-10 text-center space-y-4">
             <div className="w-12 h-12 mx-auto rounded-2xl bg-purple-100 dark:bg-purple-950/80 border border-purple-200 dark:border-purple-500/30 flex items-center justify-center text-purple-600 dark:text-purple-300">
               <BookOpen className="w-6 h-6" />
@@ -314,20 +315,28 @@ export default function StudentDashboard() {
             </div>
           </div>
         ) : (
-          /* Grid de Cursos em Andamento (quando houver) */
+          /* Grid de Cursos Iniciados / Em Andamento */
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {activeCourses.map((course) => (
+            {displayedCourses.map((course) => {
+              const isCompleted = course.status === 'concluido';
+              return (
               <div
                 key={course.id}
                 className="bg-slate-50 dark:bg-slate-950/60 border border-slate-300 dark:border-purple-500/15 rounded-xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-purple-400 dark:hover:border-purple-500/40 transition-all shadow-sm"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 truncate">
                       {course.trackName}
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-700 font-medium dark:text-zinc-400">
-                      {course.workload}
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        isCompleted
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-500/30'
+                          : 'bg-slate-200/80 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-zinc-300 dark:border-slate-700'
+                      }`}
+                    >
+                      {isCompleted ? 'Concluído' : course.workload}
                     </span>
                   </div>
 
@@ -344,11 +353,17 @@ export default function StudentDashboard() {
                 <div className="space-y-1.5 pt-2 border-t border-slate-300 dark:border-zinc-800/80">
                   <div className="flex justify-between items-center text-xs font-bold">
                     <span className="text-slate-800 font-semibold dark:text-zinc-400 text-[11px]">Progresso</span>
-                    <span className="text-purple-600 dark:text-purple-300">{course.progress}%</span>
+                    <span className={isCompleted ? 'text-emerald-600 dark:text-emerald-400' : 'text-purple-600 dark:text-purple-300'}>
+                      {course.progress}%
+                    </span>
                   </div>
                   <div className="w-full bg-gray-200 dark:bg-zinc-800 rounded-full h-2 overflow-hidden">
                     <div
-                      className="bg-gradient-to-r from-purple-600 to-indigo-600 h-2 rounded-full transition-all duration-500"
+                      className={`h-2 rounded-full transition-all duration-500 ${
+                        isCompleted
+                          ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
+                          : 'bg-gradient-to-r from-purple-600 to-indigo-600'
+                      }`}
                       style={{ width: `${course.progress}%` }}
                     />
                   </div>
@@ -357,13 +372,18 @@ export default function StudentDashboard() {
                 {/* Botão de Ação Direta */}
                 <button
                   onClick={() => handleContinueCourse(course.courseId || course.id, course.moduleIndex)}
-                  className="w-full mt-2 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer group"
+                  className={`w-full mt-2 py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer group ${
+                    isCompleted
+                      ? 'bg-emerald-600 hover:bg-emerald-500'
+                      : 'bg-purple-600 hover:bg-purple-500'
+                  }`}
                 >
-                  <span>Continuar de onde parou</span>
+                  <span>{isCompleted ? 'Revisar Curso' : 'Continuar de onde parou'}</span>
                   <ArrowRight className="w-3.5 h-3.5 transform group-hover:translate-x-0.5 transition-transform" />
                 </button>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

@@ -2,6 +2,8 @@
 
 import React, { useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import Header from '@/components/Header';
+import Sidebar from '@/components/Sidebar';
 import LoginPage from '@/components/LoginPage';
 import { useApp } from '@/context/AppContext';
 
@@ -12,8 +14,6 @@ const ViewLoadingFallback = () => (
   </div>
 );
 
-const Header = dynamic(() => import('@/components/Header'), { ssr: false });
-const Sidebar = dynamic(() => import('@/components/Sidebar'), { ssr: false });
 const DemoFeatureGuide = dynamic(() => import('@/components/DemoFeatureGuide'), { ssr: false });
 const StudentDashboard = dynamic(() => import('@/components/StudentDashboard'), {
   ssr: false,

@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
-import dynamic from 'next/dynamic';
 import { useRouter, usePathname } from 'next/navigation';
 import { useApp, AppView } from '@/context/AppContext';
 import DemoPageGuide from '@/components/DemoPageGuide';
 import HeaderDemoBanner from '@/components/header/HeaderDemoBanner';
+import HeaderCommandPalette from '@/components/header/HeaderCommandPalette';
+import HeaderSupportModal from '@/components/header/HeaderSupportModal';
+import ProfileAvatar from '@/components/profile/ProfileAvatar';
 import { getStorageItem, STORAGE_KEYS } from '@/infrastructure/storage';
 import { resolveViewFromPathname } from '@/application/navigationSync';
 import {
@@ -14,14 +16,12 @@ import {
   Sun,
   Moon,
   ChevronDown,
-  User,
   LogOut,
   Award,
   RefreshCw,
   Briefcase,
   GraduationCap,
   Compass,
-  Calculator,
   MapPin,
   FileText,
   ClipboardCheck,
@@ -32,16 +32,6 @@ import {
   HelpCircle,
   Info,
 } from 'lucide-react';
-
-const HeaderCommandPalette = dynamic(
-  () => import('@/components/header/HeaderCommandPalette'),
-  { ssr: false }
-);
-
-const HeaderSupportModal = dynamic(
-  () => import('@/components/header/HeaderSupportModal'),
-  { ssr: false }
-);
 
 export default function Header() {
   const router = useRouter();
@@ -182,11 +172,9 @@ export default function Header() {
     pathname === '/perfil' || 
     pathname === '/curriculo' || 
     pathname === '/sobre' || 
-    pathname === '/minhas-trilhas' || 
     (pathname === '/' && (
       currentView === 'MINHAS_AVALIACOES' || 
       currentView === 'MEUS_CURSOS' || 
-      currentView === 'MINHAS_TRILHAS' || 
       currentView === 'BADGES_PERFIL'
     ));
 
@@ -491,30 +479,6 @@ export default function Header() {
                     </div>
                   </button>
 
-                  {/* Minhas Trilhas */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMoreOpen(false);
-                      handleNav('/minhas-trilhas', 'MINHAS_TRILHAS');
-                    }}
-                    className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-all text-left group cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-7 h-7 rounded-lg bg-fuchsia-50 dark:bg-fuchsia-950/50 border border-fuchsia-200/50 dark:border-fuchsia-800/30 flex items-center justify-center shrink-0 text-fuchsia-600 dark:text-fuchsia-400 group-hover:scale-105 transition-transform">
-                        <Layers className="w-3.5 h-3.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-800 dark:text-white group-hover:text-fuchsia-600 dark:group-hover:text-fuchsia-300 transition-colors">
-                          Minhas Trilhas Ativas
-                        </p>
-                        <p className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">
-                          Trilhas profissionais em andamento
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-
                   {/* Painel RH da Empresa (se aplicável) */}
                   {role === 'RECRUTADOR' && (
                     <button
@@ -643,9 +607,13 @@ export default function Header() {
                   aria-haspopup="true"
                 >
                   {/* Avatar Circular */}
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-xs shrink-0">
-                    {displayInitials}
-                  </div>
+                  <ProfileAvatar
+                    avatarUrl={currentUser?.avatarUrl || student?.avatarUrl}
+                    name={normalizedName}
+                    initialsOverride={displayInitials}
+                    size="sm"
+                    shape="circle"
+                  />
 
                   {/* Primeiro Nome */}
                   <span className="text-xs font-medium text-slate-800 dark:text-zinc-200 hidden sm:inline whitespace-nowrap">
@@ -664,102 +632,34 @@ export default function Header() {
                   <div className="absolute right-0 top-full mt-2 w-64 rounded-2xl bg-white dark:bg-[#120a22] border border-slate-200 dark:border-white/10 shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150 space-y-1">
                     
                     {/* Cabeçalho do Usuário */}
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {normalizedName}
-                      </p>
-                      <p className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center gap-1 mt-0.5">
-                        <MapPin className="w-3 h-3 text-purple-500 shrink-0" />
-                        <span className="truncate">{student?.endereco?.bairro || 'CIC'} • Curitiba/PR</span>
-                      </p>
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 flex items-center gap-2.5">
+                      <ProfileAvatar
+                        avatarUrl={currentUser?.avatarUrl || student?.avatarUrl}
+                        name={normalizedName}
+                        initialsOverride={displayInitials}
+                        size="sm"
+                        shape="circle"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {normalizedName}
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center gap-1 mt-0.5">
+                          <MapPin className="w-3 h-3 text-purple-500 shrink-0" />
+                          <span className="truncate">{student?.endereco?.bairro || 'CIC'} • Curitiba/PR</span>
+                        </p>
+                      </div>
                     </div>
 
-                    {/* Ações e Rotas Secundárias */}
+                    {/* Ações do Perfil */}
                     <div className="pt-1 space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileOpen(false);
-                          handleNav('/dashboard', role === 'RECRUTADOR' ? 'RECRUTADOR_RH' : 'DASHBOARD');
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
-                      >
-                        <User className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                        <span>Meu Dashboard</span>
-                      </button>
-                      {/* Meu Passaporte / Portfólio */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileOpen(false);
-                          handleNav('/perfil');
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
-                      >
-                        <Award className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Meu Passaporte de Competências</span>
-                      </button>
-
-                      {/* Meu Currículo com IA */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileOpen(false);
-                          handleNav('/curriculo');
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
-                      >
-                        <FileText className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>Meu Currículo com IA</span>
-                      </button>
-
-                      {role !== 'RECRUTADOR' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsProfileOpen(false);
-                              handleViewNav('BADGES_PERFIL');
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
-                          >
-                            <Award className="w-3.5 h-3.5 text-amber-500" />
-                            <span>Minhas Badges &amp; Perfil</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsProfileOpen(false);
-                              handleViewNav('MINHAS_AVALIACOES');
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
-                          >
-                            <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500" />
-                            <span>Minhas Avaliações</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsProfileOpen(false);
-                              handleNav('/holerite', 'HOLERITE');
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
-                          >
-                            <Calculator className="w-3.5 h-3.5 text-blue-500" />
-                            <span>Calculadora Salarial</span>
-                          </button>
-                        </>
-                      )}
-
                       <button
                         type="button"
                         onClick={() => {
                           setIsProfileOpen(false);
                           handleNav('/sobre');
                         }}
-                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-violet-500" />
                         <span>Sobre o SkillHub</span>
@@ -771,7 +671,7 @@ export default function Header() {
                           setIsProfileOpen(false);
                           resetSimulator();
                         }}
-                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-white/10 transition cursor-pointer text-left"
                       >
                         <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
                         <span>Reiniciar Demonstração</span>

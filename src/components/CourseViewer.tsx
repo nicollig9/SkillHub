@@ -29,7 +29,7 @@ import PremiumCertificateModal from '@/components/PremiumCertificateModal';
 import { CourseQuizSection } from '@/components/course/CourseQuizSection';
 import { CourseHeroHeader } from '@/components/course/CourseHeroHeader';
 import { CourseModulesOverview } from '@/components/course/CourseModulesOverview';
-import { formatStudyTime, gradeCourseQuiz } from '@/domain/courseQuiz';
+import { canUnlockCourseQuiz, formatStudyTime, gradeCourseQuiz } from '@/domain/courseQuiz';
 import { generateCertificateCode } from '@/utils/certificateUtils';
 import {
   calculateCourseProgress,
@@ -108,7 +108,7 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [isCertificateModalOpen, setIsCertificateModalOpen] = useState<boolean>(false);
   const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
-  const [showConfetti, setShowConfetti] = useState<boolean>(false);
+  const [showCompletionNotice, setShowCompletionNotice] = useState<boolean>(false);
 
   // Quiz State
   const [userQuizAnswers, setUserQuizAnswers] = useState<Record<number, number>>({});
@@ -200,12 +200,6 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
 
   const formatTime = (seconds: number) => formatStudyTime(seconds);
 
-  const handleSkipTimerForTesting = () => {
-    setTimeLeft(0);
-    saveCourseTimer(course.id, 0);
-    showToast('Timer Concluído para Testes', 'O Quiz do curso foi liberado para validação imediata.', 'info');
-  };
-
   const handleDownloadInfografico = (e: React.MouseEvent) => {
     e.stopPropagation();
     setDownloadingPdf(true);
@@ -252,8 +246,8 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
     if (passed) {
       completeCourseAndClaimBadge(course.id);
       setIsCertificateModalOpen(true);
-      setShowConfetti(true);
-      setTimeout(() => setShowConfetti(false), 6000);
+      setShowCompletionNotice(true);
+      setTimeout(() => setShowCompletionNotice(false), 5000);
     }
   };
 
@@ -297,7 +291,11 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
           }
         }}
         onOpenCertificate={() => setIsCertificateModalOpen(true)}
-        onOpenQuiz={() => setActiveTab('QUIZ')}
+        onOpenQuiz={() => {
+          if (canUnlockCourseQuiz(hasReadingTimer, timeLeft)) {
+            setActiveTab('QUIZ');
+          }
+        }}
       />
 
       {/* ========================================================================= */}
@@ -324,8 +322,11 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
               isTimerFinished={isTimerFinished}
               isCourseCompleted={isCourseCompleted}
               onSelectModule={(moduleId) => setSelectedModuleId(moduleId)}
-              onSkipTimer={handleSkipTimerForTesting}
-              onOpenQuiz={() => setActiveTab('QUIZ')}
+              onOpenQuiz={() => {
+                if (canUnlockCourseQuiz(hasReadingTimer, timeLeft)) {
+                  setActiveTab('QUIZ');
+                }
+              }}
               onOpenCertificate={() => setIsCertificateModalOpen(true)}
             />
                     ) : (
@@ -529,16 +530,6 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                             <Clock className={`w-3.5 h-3.5 ${isOrcamento ? 'text-emerald-400' : 'text-purple-400'}`} />
                             <span>{isTimerFinished ? 'Tempo concluído' : `⏱️ Mínimo: ${formatTime(timeLeft)}`}</span>
                           </div>
-                          {!isTimerFinished && (
-                            <button
-                              type="button"
-                              onClick={handleSkipTimerForTesting}
-                              className={`text-[11px] ${isOrcamento ? 'text-emerald-400' : 'text-purple-400'} hover:underline cursor-pointer`}
-                              title="Pular tempo para validação imediata"
-                            >
-                              (pular tempo)
-                            </button>
-                          )}
                         </div>
                       </div>
 
@@ -648,16 +639,6 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                                 <span className={`text-xs font-semibold ${isOrcamento ? 'text-emerald-400' : isTransformacaoDigital ? 'text-cyan-400' : 'text-purple-300'}`}>
                                   {Math.round(((INITIAL_TIMER_SECONDS - timeLeft) / INITIAL_TIMER_SECONDS) * 100)}% concluído
                                 </span>
-                                {!isTimerFinished && (
-                                  <button
-                                    type="button"
-                                    onClick={handleSkipTimerForTesting}
-                                    className={`text-xs ${isOrcamento ? 'text-emerald-400' : isTransformacaoDigital ? 'text-cyan-400' : 'text-purple-400'} hover:underline cursor-pointer`}
-                                    title="Pular tempo para validação imediata"
-                                  >
-                                    (pular tempo)
-                                  </button>
-                                )}
                               </div>
                             </div>
 
@@ -829,16 +810,13 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
       />
 
       {/* ========================================================================= */}
-      {/* 7. ANIMAÇÃO DE CELEBRAÇÃO (CONFETTI)                                      */}
+      {/* 7. CONFIRMAÇÃO DISCRETA DE CERTIFICAÇÃO CONQUISTADA (SEM OBSTRUIR DIPLOMA)*/}
       {/* ========================================================================= */}
-      {showConfetti && (
-        <div className="fixed inset-0 pointer-events-none z-[100] flex items-center justify-center overflow-hidden">
-          <div className="absolute inset-0 bg-purple-500/10 backdrop-blur-[1px] animate-pulse" />
-          <div className="flex flex-col items-center justify-center space-y-3 animate-bounce select-none">
-            <div className="text-6xl sm:text-8xl">🎉 🌟 🎊</div>
-            <div className="px-6 py-2 rounded-full bg-purple-600 text-white font-extrabold text-sm sm:text-base shadow-2xl border border-purple-400">
-              PARABÉNS! CERTIFICAÇÃO CONQUISTADA COM SUCESSO!
-            </div>
+      {showCompletionNotice && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 pointer-events-none z-[100] px-4 w-full max-w-md flex justify-center">
+          <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-purple-700/95 text-white font-extrabold text-xs sm:text-sm shadow-2xl border border-purple-400/60 backdrop-blur-md">
+            <Award className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>CERTIFICAÇÃO CONQUISTADA COM SUCESSO!</span>
           </div>
         </div>
       )}

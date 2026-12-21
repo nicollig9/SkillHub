@@ -5667,6 +5667,40 @@ export const COURSES: Course[] = [
     badgeIcon: 'UserCheck',
     accentColor: '#8B5CF6',
     level: 'Iniciante',
+    videoUrl: 'https://www.youtube.com/watch?v=efX7gOI7EYQ',
+    youtubeId: 'efX7gOI7EYQ',
+    videos: [
+      {
+        title: 'ENTREVISTA DE PRIMEIRO EMPREGO: PERGUNTAS MAIS FEITAS',
+        subtitle: 'Perguntas mais comuns em entrevistas de primeiro emprego e jovem aprendiz',
+        url: 'https://www.youtube.com/watch?v=efX7gOI7EYQ',
+        youtubeId: 'efX7gOI7EYQ',
+        autoPlay: false,
+        badge: 'Vídeo 01 — Primeiro Emprego & Aprendiz',
+        description:
+          'Conteúdo focado nas perguntas mais comuns em entrevistas de primeiro emprego e jovem aprendiz, com dicas práticas para responder com segurança.',
+      },
+      {
+        title: 'Como Responder às 5 Perguntas Frequentes em Entrevistas de Emprego',
+        subtitle: 'Estruturação de respostas objetivas para perguntas clássicas de RH',
+        url: 'https://www.youtube.com/watch?v=Jj9QI6qns0A',
+        youtubeId: 'Jj9QI6qns0A',
+        autoPlay: false,
+        badge: 'Vídeo 02 — Perguntas Frequentes',
+        description:
+          'Estratégias claras para responder sobre pontos fortes, pontos de melhoria, trajetória e motivação sem improvisos.',
+      },
+      {
+        title: 'AS 10 PRINCIPAIS PERGUNTAS NA ENTREVISTA DE EMPREGO',
+        subtitle: 'Roteiro completo das perguntas mais cobradas em processos seletivos',
+        url: 'https://www.youtube.com/watch?v=hRQ2siDkiqw',
+        youtubeId: 'hRQ2siDkiqw',
+        autoPlay: false,
+        badge: 'Vídeo 03 — Top 10 Perguntas',
+        description:
+          'Revisão das 10 perguntas mais comuns em processos seletivos e como estruturar respostas coerentes com fatos e resultados.',
+      },
+    ],
     learningObjectives: [
       'Estruturar um currículo profissional limpo, objetivo e direcionado para a vaga pretendida sem excessos decorativos.',
       'Construir e praticar um pitch pessoal assertivo de 1 a 2 minutos com clareza, energia e poder de síntese.',
