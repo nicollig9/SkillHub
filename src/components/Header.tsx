@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
-import dynamic from 'next/dynamic';
 import { useRouter, usePathname } from 'next/navigation';
 import { useApp, AppView } from '@/context/AppContext';
 import DemoPageGuide from '@/components/DemoPageGuide';
 import HeaderDemoBanner from '@/components/header/HeaderDemoBanner';
+import HeaderCommandPalette from '@/components/header/HeaderCommandPalette';
+import HeaderSupportModal from '@/components/header/HeaderSupportModal';
+import ProfileAvatar from '@/components/profile/ProfileAvatar';
 import { getStorageItem, STORAGE_KEYS } from '@/infrastructure/storage';
 import { resolveViewFromPathname } from '@/application/navigationSync';
 import {
@@ -30,16 +32,6 @@ import {
   HelpCircle,
   Info,
 } from 'lucide-react';
-
-const HeaderCommandPalette = dynamic(
-  () => import('@/components/header/HeaderCommandPalette'),
-  { ssr: false }
-);
-
-const HeaderSupportModal = dynamic(
-  () => import('@/components/header/HeaderSupportModal'),
-  { ssr: false }
-);
 
 export default function Header() {
   const router = useRouter();
@@ -615,9 +607,13 @@ export default function Header() {
                   aria-haspopup="true"
                 >
                   {/* Avatar Circular */}
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-xs shrink-0">
-                    {displayInitials}
-                  </div>
+                  <ProfileAvatar
+                    avatarUrl={currentUser?.avatarUrl || student?.avatarUrl}
+                    name={normalizedName}
+                    initialsOverride={displayInitials}
+                    size="sm"
+                    shape="circle"
+                  />
 
                   {/* Primeiro Nome */}
                   <span className="text-xs font-medium text-slate-800 dark:text-zinc-200 hidden sm:inline whitespace-nowrap">
@@ -636,14 +632,23 @@ export default function Header() {
                   <div className="absolute right-0 top-full mt-2 w-64 rounded-2xl bg-white dark:bg-[#120a22] border border-slate-200 dark:border-white/10 shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150 space-y-1">
                     
                     {/* Cabeçalho do Usuário */}
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {normalizedName}
-                      </p>
-                      <p className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center gap-1 mt-0.5">
-                        <MapPin className="w-3 h-3 text-purple-500 shrink-0" />
-                        <span className="truncate">{student?.endereco?.bairro || 'CIC'} • Curitiba/PR</span>
-                      </p>
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 flex items-center gap-2.5">
+                      <ProfileAvatar
+                        avatarUrl={currentUser?.avatarUrl || student?.avatarUrl}
+                        name={normalizedName}
+                        initialsOverride={displayInitials}
+                        size="sm"
+                        shape="circle"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {normalizedName}
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center gap-1 mt-0.5">
+                          <MapPin className="w-3 h-3 text-purple-500 shrink-0" />
+                          <span className="truncate">{student?.endereco?.bairro || 'CIC'} • Curitiba/PR</span>
+                        </p>
+                      </div>
                     </div>
 
                     {/* Ações do Perfil */}

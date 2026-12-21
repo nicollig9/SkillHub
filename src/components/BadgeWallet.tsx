@@ -7,6 +7,7 @@ import {
   evaluateWalletBadges,
 } from '@/domain/badgeEligibility';
 import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
+import AvatarUploadControl from '@/components/profile/AvatarUploadControl';
 import {
   ArrowRight,
   Award,
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react';
 
 export default function BadgeWallet() {
-  const { student, badges, quizResults, completedModules, setCurrentView, openCourse } =
+  const { student, currentUser, badges, quizResults, completedModules, setCurrentView, openCourse, updateUserAvatar } =
     useApp();
   const [selectedBadgeStatus, setSelectedBadgeStatus] =
     useState<BadgeEligibilityStatus | null>(null);
@@ -65,13 +66,7 @@ export default function BadgeWallet() {
     }
   };
 
-  const initials = student.nome
-    .split(' ')
-    .filter(Boolean)
-    .map((n) => n[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const avatarUrl = currentUser?.avatarUrl || student.avatarUrl;
 
   return (
     <div className="space-y-6 max-w-6xl w-full mx-auto pb-12">
@@ -105,10 +100,13 @@ export default function BadgeWallet() {
       {/* Student Profile Card with LGPD Privacy Controls */}
       <div className="bg-white dark:bg-[#110E1B] border border-slate-200 dark:border-[#2D1B4E]/80 rounded-3xl p-5 sm:p-7 shadow-sm dark:shadow-xl space-y-5">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-5 pb-5 border-b border-slate-200 dark:border-[#2D1B4E]/60">
-          <div className="flex items-start sm:items-center gap-4">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-white text-lg sm:text-xl font-black shadow-lg shadow-purple-600/25 shrink-0">
-              {initials}
-            </div>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <AvatarUploadControl
+              avatarUrl={avatarUrl}
+              name={student.nome}
+              onUpdateAvatar={updateUserAvatar}
+              size="lg"
+            />
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Header from '@/components/Header';
 import LoginPage from '@/components/LoginPage';
 import { useApp } from '@/context/AppContext';
+import ProfileAvatar from '@/components/profile/ProfileAvatar';
 import {
   FileText,
   Printer,
@@ -31,7 +32,7 @@ const FORM_INPUT_CLASS =
   'w-full bg-slate-50 dark:bg-[#171126] border border-slate-300 dark:border-purple-500/30 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 font-medium focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition';
 
 export default function CurriculoPage() {
-  const { student, badges, isAuthenticated } = useApp();
+  const { student, currentUser, badges, isAuthenticated } = useApp();
 
   // Form states initialized with student data
   const [nome, setNome] = useState(student?.nome || 'Lucas Silva Oliveira');
@@ -176,7 +177,13 @@ export default function CurriculoPage() {
         {/* Painel de Edição Rápida */}
         <div className="bg-white dark:bg-[#110E1B] border border-slate-200 dark:border-purple-500/25 rounded-3xl p-5 sm:p-7 shadow-sm space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-200 dark:border-[#2D1B4E]/60">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
+              <ProfileAvatar
+                avatarUrl={currentUser?.avatarUrl || student?.avatarUrl}
+                name={nome}
+                size="xs"
+                shape="circle"
+              />
               <Edit3 className="w-4 h-4 text-purple-600 dark:text-purple-400" />
               <h2 className="text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">
                 Personalização Rápida dos Seus Dados

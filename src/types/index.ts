@@ -33,6 +33,7 @@ export interface UserAccount {
   cidade: string;
   cpfOrCnpjMasked: string;
   avatarInitials: string;
+  avatarUrl?: string | null;
   isDemo?: boolean;
   idade?: number;
   menorDeIdade?: boolean;
@@ -222,6 +223,7 @@ export interface Student {
   bio: string;
   telefoneMasked: string;
   telefoneRaw: string;
+  avatarUrl?: string | null;
 }
 
 export interface JobVacancy {

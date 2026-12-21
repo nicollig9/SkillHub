@@ -103,3 +103,14 @@ export function getCourseTimer(courseId: string): number | null {
 export function saveCourseTimer(courseId: string, seconds: number): void {
   setStorageItem(STORAGE_KEYS.courseTimer(courseId), String(Math.max(0, seconds)));
 }
+
+/**
+ * Remove temporizadores e marcações de seções de cursos armazenados no localStorage.
+ */
+export function clearAllCourseProgressStorage(): void {
+  const timerKeys = getStorageKeysByPrefix('skillhub_timer_');
+  const sectionKeys = getStorageKeysByPrefix('skillhub_sections_');
+  for (const key of [...timerKeys, ...sectionKeys]) {
+    removeStorageItem(key);
+  }
+}

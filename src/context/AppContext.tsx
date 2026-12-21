@@ -38,6 +38,7 @@ import {
   saveUserRecord,
 } from '@/infrastructure/userStorage';
 import {
+  clearAllCourseProgressStorage,
   getStorageItem,
   getStorageJSON,
   getStorageKeysByPrefix,
@@ -173,6 +174,7 @@ interface AppContextType {
   testCnpjValidation: (cnpj: string) => { valid: boolean; companyName?: string; status?: string };
   filterVagasByBairro: (bairro: string) => JobVacancy[];
   filterVagasByProfile: (profile?: CandidateProfileType, bairro?: string) => JobVacancy[];
+  updateUserAvatar: (avatarUrl: string | null) => void;
   resetSimulator: () => void;
   getKnownAccounts: () => { email: string; nome: string; username?: string; profileType: CandidateProfileType; date: string }[];
   theme: 'dark' | 'light';
@@ -452,13 +454,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   const openCourse = (courseId: string, moduleIndex?: number) => {
-    const resolvedId = resolveCourseAlias(courseId);
+    const course = COURSES.find((c) => c.id === resolveCourseAlias(courseId) || c.id === courseId);
+    const resolvedId = course?.id || resolveCourseAlias(courseId);
     setSelectedCourseId(resolvedId);
+
+    if (course && isAuthenticated && role === 'ALUNO') {
+      setCompletedModules((prev) => {
+        if (prev[resolvedId] !== undefined || prev[courseId] !== undefined) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [resolvedId]: [],
+        };
+      });
+    }
+
     if (moduleIndex !== undefined) {
       setActiveModuleIndex(moduleIndex);
     } else {
       // Retomar automaticamente de onde o aluno parou naquele curso
-      const course = COURSES.find((c) => c.id === resolvedId || c.id === courseId);
       const doneList = completedModules[resolvedId] || completedModules[courseId] || [];
       if (course && doneList.length > 0 && doneList.length < course.modules.length) {
         setActiveModuleIndex(doneList.length);
@@ -472,13 +487,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const markModuleComplete = (courseId: string, moduleId: string) => {
     const resolvedId = resolveCourseAlias(courseId);
     setCompletedModules((prev) => {
-      const currentList = prev[courseId] || [];
+      const currentList = prev[resolvedId] || prev[courseId] || [];
       if (!currentList.includes(moduleId)) {
         showToast('Progresso Salvo', 'Módulo concluído e salvo no seu histórico!', 'success');
+        const nextList = [...currentList, moduleId];
         return {
           ...prev,
-          [courseId]: [...currentList, moduleId],
-          [resolvedId]: [...currentList, moduleId]
+          [courseId]: nextList,
+          [resolvedId]: nextList
         };
       }
       return prev;
@@ -689,7 +705,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // CONTA EXISTENTE: RESTAURA EXATAMENTE DE ONDE A PESSOA PAROU!
       setCandidateProfileType(savedData.candidateProfileType || profileType || 'JOVEM_APRENDIZ');
       
-      const restoredUser: UserAccount = savedData.currentUser || {
+      const restoredAvatar = savedData.student.avatarUrl ?? savedData.currentUser?.avatarUrl ?? undefined;
+      const baseRestoredUser: UserAccount = savedData.currentUser || {
         id: 'usr-' + Date.now(),
         nome: savedData.student.nome,
         email: savedData.student.email,
@@ -702,9 +719,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         idade: savedData.student.idade || 17,
         menorDeIdade: (savedData.student.idade || 17) < 18
       };
+      const restoredUser: UserAccount = {
+        ...baseRestoredUser,
+        avatarUrl: restoredAvatar,
+      };
       persistSession(restoredUser);
       setCurrentUser(restoredUser);
-      setStudent(savedData.student);
+      setStudent({
+        ...savedData.student,
+        avatarUrl: restoredAvatar,
+      });
       setCompletedModules(savedData.completedModules || {});
       setQuizResults(savedData.quizResults || {});
       setBadges(savedData.badges || INITIAL_BADGES);
@@ -854,10 +878,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showToast('Sessão Encerrada', 'Você saiu com segurança do sistema.', 'info');
   };
 
+  const updateUserAvatar = (avatarUrl: string | null) => {
+    const normalized = avatarUrl || undefined;
+    setStudent((prev) => ({
+      ...prev,
+      avatarUrl: normalized,
+    }));
+    setCurrentUser((prev) => {
+      if (!prev) return null;
+      const next: UserAccount = {
+        ...prev,
+        avatarUrl: normalized,
+      };
+      persistSession(next);
+      return next;
+    });
+    if (normalized) {
+      showToast('Foto de Perfil Atualizada', 'Sua foto de perfil foi salva com sucesso.', 'success');
+    } else {
+      showToast('Foto de Perfil Removida', 'Seu perfil voltou a exibir as iniciais padrão.', 'info');
+    }
+  };
+
   const resetSimulator = () => {
     setStudent({
       ...INITIAL_STUDENT,
-      badgesEarned: []
+      badgesEarned: [],
+      avatarUrl: undefined,
+    });
+    setCurrentUser((prev) => {
+      if (!prev) return null;
+      const next: UserAccount = {
+        ...prev,
+        avatarUrl: undefined,
+      };
+      persistSession(next);
+      return next;
     });
     setVagas(INITIAL_VAGAS.map((v) => ({ ...v, jaCandidatou: false })));
     setBadges(INITIAL_BADGES.map((b) => ({ ...b, dateEarned: undefined, score: undefined, codeVerificador: undefined })));
@@ -865,6 +921,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setGuardrailLogs(INITIAL_GUARDRAILS_LOGS);
     setCompletedModules({});
     setQuizResults({});
+    clearAllCourseProgressStorage();
     showToast('Dados Zerados', 'Progresso, cursos e avaliações foram zerados com sucesso.', 'info');
   };
 
@@ -922,6 +979,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         testCnpjValidation,
         filterVagasByBairro,
         filterVagasByProfile,
+        updateUserAvatar,
         resetSimulator,
         getKnownAccounts,
         theme,
