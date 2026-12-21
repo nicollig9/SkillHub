@@ -1,32 +1,38 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { TRACKS, COURSES } from '@/data/coursesData';
-import { isCourseCompleted as checkCourseCompleted, calculateTrackProgress } from '@/domain/courseProgress';
+import { TRACKS } from '@/data/coursesData';
+import {
+  buildTrackJourney,
+  countTracksByStatus,
+  filterTracksWithJourneys,
+  TrackStatusFilter,
+} from '@/domain/trackJourney';
 import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
-import { Track, CandidateProfileType } from '@/types';
+import { TRACK_OPPORTUNITY_REFS } from '@/application/trackCatalogAdapter';
+import TrackJourneyTimeline from '@/components/tracks/TrackJourneyTimeline';
 import { 
   GraduationCap, 
   Clock, 
   Award, 
-  ArrowRight, 
+  Briefcase,
   CheckCircle2, 
   BookOpen, 
   Sparkles,
   ChevronDown,
   ChevronUp,
-  Play,
   MapPin,
+  RotateCcw,
   Search,
   Target,
   Layers,
   Compass,
-  Check
+  Video
 } from 'lucide-react';
 
 export default function TracksView() {
-  const { openCourse, candidateProfileType, completedModules, quizResults, student, currentView } = useApp();
+  const { openCourse, completedModules, quizResults, currentView } = useApp();
 
   // Modo de exibição: Catálogo Completo ("Explorar Trilhas") ou Apenas em Andamento ("Minhas Trilhas")
   const [activeTab, setActiveTab] = useState<'CATALOGO' | 'MINHAS'>('CATALOGO');
@@ -42,29 +48,55 @@ export default function TracksView() {
 
   // Cards recolhidos por padrão (accordion)
   const [expandedTrackId, setExpandedTrackId] = useState<string | null>(null);
-  const [selectedAudience, setSelectedAudience] = useState<CandidateProfileType | 'TODOS'>('TODOS');
+  const [selectedStatus, setSelectedStatus] = useState<TrackStatusFilter>('TODAS');
   const [selectedLevel, setSelectedLevel] = useState<string>('TODOS');
   const [searchQuery, setSearchQuery] = useState('');
-
-  // Sincronizar com o perfil do candidato ativo
-  React.useEffect(() => {
-    if (candidateProfileType) {
-      setSelectedAudience(candidateProfileType);
-    }
-  }, [candidateProfileType]);
 
   const toggleExpand = (trackId: string) => {
     setExpandedTrackId(expandedTrackId === trackId ? null : trackId);
   };
 
-  // Verificação de conclusão de curso centralizada no domínio
-  const isCourseCompleted = (courseId: string) => {
-    return checkCourseCompleted(courseId, quizResults, completedModules, COURSE_CATALOG_REF);
-  };
+  // Construção pura da jornada de cada trilha (progresso, carga horária, selos e vagas RMC)
+  const tracksWithJourneys = useMemo(
+    () =>
+      TRACKS.map((track) => ({
+        track,
+        journey: buildTrackJourney(
+          track,
+          quizResults,
+          completedModules,
+          COURSE_CATALOG_REF,
+          TRACK_OPPORTUNITY_REFS
+        ),
+      })),
+    [quizResults, completedModules]
+  );
 
-  // Cálculo de progresso de cada trilha centralizado no domínio
-  const getTrackProgress = (track: Track) => {
-    return calculateTrackProgress(track, quizResults, completedModules, COURSE_CATALOG_REF);
+  const statusCounts = useMemo(
+    () => countTracksByStatus(tracksWithJourneys),
+    [tracksWithJourneys]
+  );
+
+  const filteredTracks = useMemo(
+    () =>
+      filterTracksWithJourneys(tracksWithJourneys, {
+        activeTab,
+        statusFilter: selectedStatus,
+        level: selectedLevel,
+        searchQuery,
+      }),
+    [tracksWithJourneys, activeTab, selectedStatus, selectedLevel, searchQuery]
+  );
+
+  const hasActiveFilters =
+    selectedStatus !== 'TODAS' ||
+    selectedLevel !== 'TODOS' ||
+    searchQuery.trim().length > 0;
+
+  const resetFilters = () => {
+    setSelectedStatus('TODAS');
+    setSelectedLevel('TODOS');
+    setSearchQuery('');
   };
 
   // Estilos de badge por nível
@@ -93,123 +125,116 @@ export default function TracksView() {
     }
   };
 
-  // Filtragem de trilhas
-  const filteredTracks = TRACKS.filter((track) => {
-    // Filtro por aba: Minhas Trilhas só exibe trilhas com progresso real do aluno
-    if (activeTab === 'MINHAS') {
-      const { completed } = getTrackProgress(track);
-      const stepIds = track.steps ? track.steps.map((s) => s.courseId) : track.courseIds;
-      const hasProgress = completed > 0 || stepIds.some((id) => (completedModules[id]?.length || 0) > 0);
-      if (!hasProgress) return false;
-    }
-
-    // Filtro por perfil
-    const matchesAudience = 
-      selectedAudience === 'TODOS' ||
-      track.targetAudienceType === 'TODOS' ||
-      (Array.isArray(track.targetAudienceType) && track.targetAudienceType.includes(selectedAudience));
-
-    // Filtro por nível
-    const matchesLevel = 
-      selectedLevel === 'TODOS' || track.level === selectedLevel;
-
-    // Filtro por busca de texto
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch = 
-      !q ||
-      track.name.toLowerCase().includes(q) ||
-      track.description.toLowerCase().includes(q) ||
-      track.badgeReward.toLowerCase().includes(q) ||
-      (track.steps && track.steps.some((s) => s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)));
-
-    return matchesAudience && matchesLevel && matchesSearch;
-  });
-
   return (
     <div className="space-y-8 max-w-6xl w-full mx-auto pb-16">
       
       {/* ===================================================== */}
       {/* 1. HERO BANNER PRINCIPAL: CONCEITO & EDUCAÇÃO         */}
       {/* ===================================================== */}
-      <div className="w-full bg-white dark:bg-[#110E1B] border border-slate-200 dark:border-[#2D1B4E]/60 rounded-3xl p-6 lg:p-8 shadow-sm dark:shadow-2xl relative overflow-hidden space-y-6">
+      <div className="w-full bg-white dark:bg-[#110E1B] border border-slate-200 dark:border-[#2D1B4E]/60 rounded-3xl p-5 sm:p-7 lg:p-8 shadow-sm dark:shadow-2xl relative overflow-hidden space-y-6 sm:space-y-7">
         
         {/* Cabeçalho do Banner */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative z-10 pb-6 border-b border-[#2D1B4E]/60">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-5 sm:gap-6 relative z-10 pb-6 border-b border-slate-200 dark:border-[#2D1B4E]/60">
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 bg-slate-200 dark:bg-[#171126] border border-slate-300 dark:border-purple-500/30 px-3 py-1 rounded-full text-xs font-semibold text-slate-800 dark:text-zinc-300">
-                <GraduationCap className="w-3.5 h-3.5 text-purple-400" />
+              <span className="inline-flex items-center gap-1.5 bg-purple-50 dark:bg-[#171126] border border-purple-200 dark:border-purple-500/30 px-3 py-1 rounded-full text-xs font-semibold text-purple-800 dark:text-zinc-200">
+                <GraduationCap className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                 <span>Selos Oficiais de Especialista</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 bg-slate-200 dark:bg-[#171126] border border-slate-300 dark:border-purple-500/30 px-3 py-1 rounded-full text-xs font-semibold text-slate-800 dark:text-zinc-300">
-                <MapPin className="w-3.5 h-3.5 text-rose-400" />
+              <span className="inline-flex items-center gap-1.5 bg-rose-50 dark:bg-[#171126] border border-rose-200 dark:border-purple-500/30 px-3 py-1 rounded-full text-xs font-semibold text-rose-800 dark:text-zinc-200">
+                <MapPin className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
                 <span>Focado em Curitiba &amp; RMC</span>
               </span>
             </div>
             
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
               Trilhas de Formação Profissional
             </h1>
             
-            <p className="text-xs sm:text-sm text-slate-700 dark:text-zinc-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
               Jornadas guiadas passo a passo que conectam múltiplos cursos em uma sequência lógica para você conquistar Selos de Especialista e se destacar no mercado.
             </p>
           </div>
 
           {/* Card Dinâmico de Métricas */}
-          <div className="bg-slate-50 dark:bg-[#171126] border border-slate-300 dark:border-[#2D1B4E] rounded-2xl p-4 sm:p-5 text-center shrink-0 shadow-lg min-w-[190px] flex flex-col items-center justify-center">
+          <div className="w-full md:w-auto bg-slate-50 dark:bg-[#171126] border border-slate-200 dark:border-[#2D1B4E] rounded-2xl px-6 py-4 sm:py-5 text-center shrink-0 shadow-sm dark:shadow-lg min-w-[180px] flex flex-row md:flex-col items-center justify-between md:justify-center gap-2">
             <div className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
               {filteredTracks.length}
             </div>
-            <div className="text-xs text-zinc-400 font-medium mt-1">
-              Trilhas Disponíveis
+            <div className="text-xs text-slate-600 dark:text-zinc-400 font-semibold">
+              {filteredTracks.length === 1 ? 'Trilha Disponível' : 'Trilhas Disponíveis'}
             </div>
           </div>
         </div>
 
-        {/* Card Informativo/Educativo: Diferença entre Cursos e Trilhas (2 Colunas) */}
-        <div className="relative z-10 pt-1">
-          <div className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3 flex items-center gap-2">
-            <Compass className="w-4 h-4 text-purple-400" />
-            <span>Entenda a Estrutura de Aprendizagem</span>
+        {/* Seção Explicativa: Diferença entre Cursos e Trilhas (2 Colunas) */}
+        <div className="relative z-10 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400 flex items-center gap-2">
+              <Compass className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+              <span>Entenda a Estrutura de Aprendizagem</span>
+            </div>
+            <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+              Escolha módulos pontuais ou siga uma jornada completa
+            </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            
             {/* Coluna 1: O que são Cursos? */}
-            <div className="bg-slate-50 dark:bg-[#171126] border border-slate-300 dark:border-[#2D1B4E] hover:border-purple-500/30 rounded-2xl p-5 space-y-2.5 transition-all">
-              <div className="flex items-center gap-2.5 text-white font-bold text-sm">
-                <div className="w-8 h-8 rounded-xl bg-purple-950/60 border border-purple-500/30 flex items-center justify-center text-purple-300 shrink-0">
-                  <BookOpen className="w-4 h-4" />
+            <div className="bg-slate-50/90 dark:bg-[#171126]/90 border border-slate-200 dark:border-[#2D1B4E] hover:border-purple-400/50 dark:hover:border-purple-500/40 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-950/70 border border-purple-200 dark:border-purple-500/30 flex items-center justify-center text-purple-700 dark:text-purple-300 shrink-0">
+                      <BookOpen className="w-4 h-4" />
+                    </div>
+                    <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                      O que são Cursos?
+                    </h2>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-purple-100/80 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 shrink-0">
+                    Módulo Único
+                  </span>
                 </div>
-                <span>O que são Cursos?</span>
+
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
+                  Módulos individuais e focados. Ideal para quem quer aprender uma habilidade específica de forma rápida (ex: aprender apenas Excel ou apenas LGPD).
+                </p>
               </div>
-              <p className="text-xs sm:text-sm text-slate-700 dark:text-zinc-300 leading-relaxed">
-                Módulos individuais e focados. Ideal para quem quer aprender uma habilidade específica de forma rápida (ex: aprender apenas Excel ou apenas LGPD).
-              </p>
-              <div className="text-[11px] text-zinc-400 pt-1 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+
+              <div className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 pt-3 border-t border-slate-200/80 dark:border-[#2D1B4E]/70 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-purple-500 shrink-0" />
                 <span>Objetivo pontual e certificação modular por disciplina.</span>
               </div>
             </div>
 
             {/* Coluna 2: O que são Trilhas? */}
-            <div className="bg-[#171126] border border-amber-500/20 hover:border-amber-500/40 rounded-2xl p-5 space-y-2.5 transition-all">
-              <div className="flex items-center gap-2.5 text-white font-bold text-sm">
-                <div className="w-8 h-8 rounded-xl bg-amber-950/60 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0">
-                  <Layers className="w-4 h-4" />
+            <div className="bg-gradient-to-br from-purple-50/90 via-amber-50/40 to-white dark:from-[#1B1230] dark:via-[#171126] dark:to-[#140E24] border border-amber-300/80 dark:border-amber-500/30 hover:border-amber-400 dark:hover:border-amber-500/50 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-500/40 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
+                      <Layers className="w-4 h-4" />
+                    </div>
+                    <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                      O que são Trilhas?
+                    </h2>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 shrink-0">
+                    Jornada + Selo
+                  </span>
                 </div>
-                <span>O que são Trilhas?</span>
+
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
+                  Pacotes completos organizados em etapas sequenciais (Etapa 1 ➔ Etapa 2 ➔ Etapa 3). Ao concluir todos os cursos da trilha, você ganha um Selo Oficial de Especialista para o seu currículo.
+                </p>
               </div>
-              <p className="text-xs sm:text-sm text-slate-700 dark:text-zinc-300 leading-relaxed">
-                Pacotes completos organizados em etapas sequenciais (Etapa 1 ➔ Etapa 2 ➔ Etapa 3). Ao concluir todos os cursos da trilha, você ganha um Selo Oficial de Especialista para o seu currículo.
-              </p>
-              <div className="text-[11px] text-amber-300/80 pt-1 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+
+              <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-300/90 pt-3 border-t border-amber-200/80 dark:border-amber-500/20 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
                 <span>Formação integrada com selo master reconhecido por empresas.</span>
               </div>
             </div>
-
           </div>
         </div>
 
@@ -220,75 +245,106 @@ export default function TracksView() {
       {/* ===================================================== */}
       <div className="w-full bg-white dark:bg-[#140E24] border border-slate-300 dark:border-[#2D1B4E]/60 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
         
-        {/* Linha 1: Input de Busca + Filtro por Público */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          
-          <div className="md:col-span-7 relative">
-            <Search className="w-4 h-4 text-purple-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Pesquisar por formação, selo, etapa ou palavra-chave..."
-              className="w-full bg-white dark:bg-[#0D0818] border border-slate-300 dark:border-[#2D1B4E] rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-zinc-500 font-semibold focus:outline-none focus:border-purple-600"
-            />
-          </div>
-
-          <div className="md:col-span-5 flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-800 dark:text-zinc-400 shrink-0">Para quem:</span>
-            <select
-              value={selectedAudience}
-              onChange={(e) => setSelectedAudience(e.target.value as CandidateProfileType | 'TODOS')}
-              className="w-full bg-white dark:bg-[#0D0818] border border-slate-300 dark:border-[#2D1B4E] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-purple-600"
-            >
-              <option value="TODOS">Todos os Públicos</option>
-              <option value="JOVEM_APRENDIZ">🛡️ Jovem Aprendiz</option>
-              <option value="ESTAGIARIO">💼 Estagiário</option>
-              <option value="PRIMEIRO_EMPREGO">🚀 Primeiro Emprego</option>
-              <option value="ESTUDANTE">🎒 Estudante</option>
-            </select>
-          </div>
-
+        {/* Linha 1: Input de Busca Direta */}
+        <div className="relative">
+          <Search className="w-4 h-4 text-purple-400 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar trilha, selo, vaga da RMC ou etapa..."
+            className="w-full bg-white dark:bg-[#0D0818] border border-slate-300 dark:border-[#2D1B4E] rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-zinc-500 font-semibold focus:outline-none focus:border-purple-600"
+          />
         </div>
 
-        {/* Linha 2: Filtro Rápido por Nível */}
-        <div className="flex flex-wrap items-center justify-start sm:justify-center gap-2 pt-2 border-t border-slate-300 dark:border-[#2D1B4E]/40 text-xs">
-          <span className="text-zinc-400 font-bold shrink-0 flex items-center gap-1.5 mr-1">
-            <Target className="w-3.5 h-3.5 text-amber-400" />
-            Níveis:
+        {/* Linha 2: Filtros Rápidos por Status da Jornada */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-300 dark:border-[#2D1B4E]/40 text-xs">
+          <span className="text-slate-700 dark:text-zinc-400 font-bold shrink-0 flex items-center gap-1.5 mr-1">
+            <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+            Status:
           </span>
-          <button
-            onClick={() => setSelectedLevel('TODOS')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
-              selectedLevel === 'TODOS'
-                ? 'bg-purple-700 text-white font-black shadow'
-                : 'bg-slate-200 text-slate-800 hover:text-black hover:bg-slate-300 font-bold border border-slate-300 dark:bg-[#0D0818] dark:text-zinc-400 dark:hover:text-white dark:border-[#2D1B4E]'
-            }`}
-          >
-            Todas as Trilhas ({TRACKS.length})
-          </button>
-          
-          {[
-            { id: 'Iniciante', label: '🟢 Iniciante' },
-            { id: 'Intermediário', label: '🟡 Intermediário' },
-            { id: 'Avançado', label: '🔴 Avançado' }
-          ].map((lvl) => {
-            const count = TRACKS.filter((t) => t.level === lvl.id).length;
-            return (
+          {(
+            [
+              { id: 'TODAS', label: 'Todas', count: statusCounts.TODAS },
+              { id: 'EM_ANDAMENTO', label: 'Em Andamento', count: statusCounts.EM_ANDAMENTO },
+              { id: 'CONCLUIDAS', label: 'Concluídas', count: statusCounts.CONCLUIDAS },
+              { id: 'NAO_INICIADAS', label: 'Não Iniciadas', count: statusCounts.NAO_INICIADAS },
+            ] as const
+          ).map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => setSelectedStatus(st.id)}
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                selectedStatus === st.id
+                  ? 'bg-purple-700 text-white font-black shadow'
+                  : 'bg-slate-200 text-slate-800 hover:text-black hover:bg-slate-300 border border-slate-300 dark:bg-[#0D0818] dark:text-zinc-400 dark:hover:text-white dark:border-[#2D1B4E]'
+              }`}
+            >
+              <span>{st.label}</span>
+              <span className="text-[10px] opacity-80">({st.count})</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Linha 3: Filtro Rápido por Nível + Feedback de Resultado */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-300 dark:border-[#2D1B4E]/40 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-slate-700 dark:text-zinc-400 font-bold shrink-0 flex items-center gap-1.5 mr-1">
+              <Target className="w-3.5 h-3.5 text-amber-400" />
+              Níveis:
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedLevel('TODOS')}
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+                selectedLevel === 'TODOS'
+                  ? 'bg-purple-700 text-white font-black shadow'
+                  : 'bg-slate-200 text-slate-800 hover:text-black hover:bg-slate-300 font-bold border border-slate-300 dark:bg-[#0D0818] dark:text-zinc-400 dark:hover:text-white dark:border-[#2D1B4E]'
+              }`}
+            >
+              Todos ({TRACKS.length})
+            </button>
+            
+            {[
+              { id: 'Iniciante', label: '🟢 Iniciante' },
+              { id: 'Intermediário', label: '🟡 Intermediário' },
+              { id: 'Avançado', label: '🔴 Avançado' }
+            ].map((lvl) => {
+              const count = TRACKS.filter((t) => t.level === lvl.id).length;
+              return (
+                <button
+                  key={lvl.id}
+                  type="button"
+                  onClick={() => setSelectedLevel(selectedLevel === lvl.id ? 'TODOS' : lvl.id)}
+                  className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    selectedLevel === lvl.id
+                      ? 'bg-purple-700 text-white font-black shadow ring-2 ring-purple-600/50'
+                      : 'bg-slate-200 text-slate-800 hover:text-black hover:bg-slate-300 font-bold border border-slate-300 dark:bg-[#0D0818] dark:text-zinc-400 dark:hover:text-white dark:border-[#2D1B4E]'
+                  }`}
+                >
+                  <span>{lvl.label}</span>
+                  <span className="text-[10px] opacity-75">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-zinc-400">
+            <span>
+              Exibindo <strong className="text-slate-900 dark:text-white">{filteredTracks.length}</strong> de {TRACKS.length} trilhas
+            </span>
+            {hasActiveFilters && (
               <button
-                key={lvl.id}
-                onClick={() => setSelectedLevel(selectedLevel === lvl.id ? 'TODOS' : lvl.id)}
-                className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 ${
-                  selectedLevel === lvl.id
-                    ? 'bg-purple-700 text-white font-black shadow ring-2 ring-purple-600/50'
-                    : 'bg-slate-200 text-slate-800 hover:text-black hover:bg-slate-300 font-bold border border-slate-300 dark:bg-[#0D0818] dark:text-zinc-400 dark:hover:text-white dark:border-[#2D1B4E]'
-                }`}
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-[#1F1535] hover:bg-slate-300 dark:hover:bg-[#2A1C47] text-slate-800 dark:text-purple-200 font-semibold transition cursor-pointer"
               >
-                <span>{lvl.label}</span>
-                <span className="text-[10px] opacity-75">({count})</span>
+                <RotateCcw className="w-3 h-3" />
+                <span>Limpar filtros</span>
               </button>
-            );
-          })}
+            )}
+          </div>
         </div>
 
       </div>
@@ -319,11 +375,21 @@ export default function TracksView() {
             )}
           </div>
         ) : (
-          filteredTracks.map((track) => {
+          filteredTracks.map(({ track, journey }) => {
             const isExpanded = expandedTrackId === track.id;
             const levelInfo = getLevelBadge(track.level);
-            const { completed, total, percentage } = getTrackProgress(track);
-            const steps = track.steps || [];
+            const {
+              completedCount,
+              totalSteps,
+              percentage,
+              completedHours,
+              totalHours,
+              totalVideosCount,
+              nextStep,
+              isCompleted: isTrackCompleted,
+              passportBadges,
+              matchingOpportunities,
+            } = journey;
 
             return (
               <div
@@ -358,12 +424,31 @@ export default function TracksView() {
                       </span>
                       <span className="text-xs font-semibold text-zinc-400 flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5 text-zinc-400" />
-                        <span>{track.hoursTotal}h Totais</span>
+                        <span>
+                          {completedHours}h / {totalHours}h
+                        </span>
                       </span>
-                      <span className="text-xs font-semibold text-zinc-400 flex items-center gap-1">
-                        <BookOpen className="w-3.5 h-3.5 text-purple-400" />
-                        <span>{track.coursesCount} Cursos</span>
+                      <span className="text-xs font-semibold text-slate-600 dark:text-zinc-400 flex items-center gap-1">
+                        <BookOpen className="w-3.5 h-3.5 text-purple-500 dark:text-purple-400" />
+                        <span>{totalSteps} Etapas</span>
                       </span>
+                      {totalVideosCount > 0 && (
+                        <span className="text-[11px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-100/70 dark:bg-purple-950/40 border border-purple-500/20 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                          <Video className="w-3 h-3" />
+                          <span>{totalVideosCount} {totalVideosCount === 1 ? 'vídeo' : 'vídeos'} de apoio</span>
+                        </span>
+                      )}
+                      {matchingOpportunities.length > 0 && (
+                        <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/50 border border-emerald-500/30 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                          <Briefcase className="w-3 h-3" />
+                          <span>{matchingOpportunities.length} {matchingOpportunities.length === 1 ? 'vaga RMC' : 'vagas RMC'}</span>
+                        </span>
+                      )}
+                      {passportBadges.length > 1 && (
+                        <span className="text-[11px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-100/70 dark:bg-purple-950/40 border border-purple-500/20 px-2 py-0.5 rounded-md hidden sm:inline-flex items-center gap-1">
+                          <span>+{passportBadges.length - 1} selos no Passaporte</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Destaque para o Selo Final no Header */}
@@ -405,17 +490,31 @@ export default function TracksView() {
                     </div>
                   </div>
 
-                  {/* Linha Inferior: Barra de Progresso Visual Simples */}
+                  {/* Linha Inferior: Barra de Progresso Visual e Próximo Passo */}
                   <div className="pt-2 border-t border-slate-300 dark:border-[#2D1B4E]/40 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-zinc-400">
                       <span className="font-medium">
-                        {completed} de {total} {total === 1 ? 'Curso concluído' : 'Cursos concluídos'}
+                        {completedCount} de {totalSteps}{' '}
+                        {totalSteps === 1 ? 'etapa concluída' : 'etapas concluídas'} ({completedHours}h de{' '}
+                        {totalHours}h)
                       </span>
-                      <span className="font-bold text-zinc-300">
-                        {percentage}% concluído
-                      </span>
+                      <div className="flex items-center gap-3">
+                        {isTrackCompleted ? (
+                          <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Trilha Concluída!</span>
+                          </span>
+                        ) : nextStep ? (
+                          <span className="text-amber-700 dark:text-amber-300 font-semibold hidden sm:inline">
+                            Próximo: Etapa #{nextStep.step.stepNumber} — {nextStep.step.title}
+                          </span>
+                        ) : null}
+                        <span className="font-bold text-slate-900 dark:text-zinc-200">
+                          {percentage}% concluído
+                        </span>
+                      </div>
                     </div>
-                    <div className="w-full h-2 bg-[#0D0818] rounded-full overflow-hidden border border-[#2D1B4E]/60">
+                    <div className="w-full h-2 bg-slate-200 dark:bg-[#0D0818] rounded-full overflow-hidden border border-slate-300 dark:border-[#2D1B4E]/60">
                       <div
                         className="h-full bg-gradient-to-r from-[#6D28D9] via-[#8B5CF6] to-emerald-400 transition-all duration-500 rounded-full"
                         style={{ width: `${percentage}%` }}
@@ -428,161 +527,11 @@ export default function TracksView() {
                 {/* CONTEÚDO EXPANDIDO: LINHA DO TEMPO / ETAPAS           */}
                 {/* ===================================================== */}
                 {isExpanded && (
-                  <div className="mt-6 pt-6 border-t border-slate-300 dark:border-[#2D1B4E]/60 space-y-6">
-                    
-                    {/* Cabeçalho da Linha do Tempo */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
-                        <Layers className="w-4 h-4 text-purple-400" />
-                        <span>Sequência Pedagógica da Trilha ({steps.length} Etapas)</span>
-                      </div>
-                      <div className="text-[11px] text-zinc-400">
-                        Conclua cada etapa em ordem para absorver o conhecimento estruturado.
-                      </div>
-                    </div>
-
-                    {/* Fluxo Visual Sequencial (Etapa 1 ➔ Etapa 2 ➔ Etapa 3) */}
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
-                      {steps.map((s, i) => (
-                        <React.Fragment key={s.stepNumber}>
-                          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#100A1D] border border-[#2D1B4E] text-xs shrink-0">
-                            <span className="font-extrabold text-purple-300">Etapa #{s.stepNumber}</span>
-                            <span className="text-zinc-300 font-medium truncate max-w-[180px]">{s.title}</span>
-                          </div>
-                          {i < steps.length - 1 && (
-                            <span className="text-purple-400/80 font-black text-sm shrink-0 px-0.5">➔</span>
-                          )}
-                        </React.Fragment>
-                      ))}
-                    </div>
-
-                    {/* Timeline de Etapas */}
-                    <div className="space-y-4">
-                      {steps.map((step, idx) => {
-                        const stepCompleted = isCourseCompleted(step.courseId);
-                        const isLast = idx === steps.length - 1;
-
-                        return (
-                          <div key={step.stepNumber} className="relative">
-                            
-                            {/* Card da Etapa */}
-                            <div className="bg-slate-50 dark:bg-[#100A1D] border border-slate-300 dark:border-[#2D1B4E] hover:border-purple-500/40 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all">
-                              
-                              <div className="flex items-start gap-3.5">
-                                {/* Indicador Visual do Passo */}
-                                <div className="shrink-0 mt-0.5">
-                                  {stepCompleted ? (
-                                    <div className="w-8 h-8 rounded-xl bg-emerald-950/80 border border-emerald-500/50 flex items-center justify-center text-emerald-400 shadow">
-                                      <Check className="w-4 h-4 stroke-[3]" />
-                                    </div>
-                                  ) : (
-                                    <div className="w-8 h-8 rounded-xl bg-[#1F1535] border border-[#2D1B4E] flex items-center justify-center text-xs font-bold text-zinc-300">
-                                      #{step.stepNumber}
-                                    </div>
-                                  )}
-                                </div>
-
-                                {/* Textos da Etapa */}
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[11px] font-bold text-purple-300">
-                                      Etapa #{step.stepNumber}
-                                    </span>
-                                    <span className="text-[10px] text-zinc-400 flex items-center gap-1">
-                                      <Clock className="w-3 h-3 text-zinc-400" />
-                                      <span>{step.hours}h</span>
-                                    </span>
-                                    {stepCompleted ? (
-                                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-2 py-0.5 rounded-md">
-                                        <CheckCircle2 className="w-3 h-3" />
-                                        <span>Etapa Concluída</span>
-                                      </span>
-                                    ) : (
-                                      <span className="text-[10px] font-medium text-zinc-400 bg-[#171126] border border-[#2D1B4E] px-2 py-0.5 rounded-md">
-                                        Etapa Disponível
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <h3 className="text-sm font-bold text-white">
-                                    {step.title}
-                                  </h3>
-
-                                  {step.subtitle && (
-                                    <p className="text-xs text-zinc-400 font-medium">
-                                      {step.subtitle}
-                                    </p>
-                                  )}
-
-                                  <p className="text-xs text-zinc-300/90 leading-relaxed pt-0.5">
-                                    {step.description}
-                                  </p>
-                                </div>
-                              </div>
-
-                              {/* Ação da Etapa */}
-                              <div className="shrink-0 flex items-center gap-2 self-end md:self-center">
-                                <button
-                                  type="button"
-                                  onClick={() => openCourse(step.courseId)}
-                                  className="flex items-center gap-2 bg-gradient-to-r from-[#6D28D9] to-[#8B5CF6] hover:from-[#7C3AED] hover:to-[#9D4EDD] text-white font-bold px-4 py-2 rounded-xl text-xs shadow-md transition-all transform hover:scale-[1.02]"
-                                >
-                                  <Play className="w-3 h-3 fill-current text-amber-300" />
-                                  <span>{stepCompleted ? 'Revisar Conteúdo' : 'Iniciar Etapa'}</span>
-                                </button>
-                              </div>
-
-                            </div>
-
-                            {/* Conector Visual entre Etapas */}
-                            {!isLast && (
-                              <div className="flex justify-center my-1.5">
-                                <div className="text-[11px] text-purple-400/60 font-bold flex items-center gap-1">
-                                  <span>↓</span>
-                                </div>
-                              </div>
-                            )}
-
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Box de Selo Final e Premiação Oficial */}
-                    <div className="p-4 sm:p-5 rounded-2xl bg-[#171126] border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-2xl bg-amber-950/60 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
-                          <Award className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="text-xs font-bold text-white">
-                            Selo Oficial de Especialista
-                          </div>
-                          <div className="text-xs text-amber-300 font-bold">
-                            {track.badgeReward}
-                          </div>
-                          <div className="text-[11px] text-zinc-400 mt-0.5">
-                            Conclua todas as {steps.length} etapas desta trilha para emitir o selo e enriquecer seu currículo no SkillHub.
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const firstUnfinished = steps.find((s) => !isCourseCompleted(s.courseId)) || steps[0];
-                          if (firstUnfinished) {
-                            openCourse(firstUnfinished.courseId);
-                          }
-                        }}
-                        className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 bg-[#2D164E] hover:bg-[#3D1E68] border border-purple-500/40 text-purple-200 hover:text-white font-bold px-4 py-2 rounded-xl text-xs transition-all"
-                      >
-                        <span>Começar Trilha Agora</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                  </div>
+                  <TrackJourneyTimeline
+                    track={track}
+                    journey={journey}
+                    onOpenCourse={openCourse}
+                  />
                 )}
 
               </div>

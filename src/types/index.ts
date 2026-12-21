@@ -33,6 +33,7 @@ export interface UserAccount {
   cidade: string;
   cpfOrCnpjMasked: string;
   avatarInitials: string;
+  avatarUrl?: string | null;
   isDemo?: boolean;
   idade?: number;
   menorDeIdade?: boolean;
@@ -110,6 +111,16 @@ export interface CourseModule {
   };
 }
 
+export interface CourseVideoItem {
+  title: string;
+  subtitle?: string;
+  url: string;
+  youtubeId: string;
+  autoPlay?: boolean;
+  badge?: string;
+  description?: string;
+}
+
 export interface Course {
   id: string;
   trackId: string;
@@ -139,15 +150,7 @@ export interface Course {
   visible?: boolean;
   videoUrl?: string;
   youtubeId?: string;
-  videos?: {
-    title: string;
-    subtitle?: string;
-    url: string;
-    youtubeId: string;
-    autoPlay?: boolean;
-    badge?: string;
-    description?: string;
-  }[];
+  videos?: CourseVideoItem[];
 }
 
 export interface TrackStep {
@@ -158,6 +161,9 @@ export interface TrackStep {
   courseId: string;
   hours: number;
   badge?: string;
+  practicalScenario?: string;
+  deliverable?: string;
+  videos?: CourseVideoItem[];
 }
 
 export interface Track {
@@ -217,6 +223,7 @@ export interface Student {
   bio: string;
   telefoneMasked: string;
   telefoneRaw: string;
+  avatarUrl?: string | null;
 }
 
 export interface JobVacancy {

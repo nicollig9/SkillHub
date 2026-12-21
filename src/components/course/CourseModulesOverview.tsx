@@ -37,7 +37,6 @@ interface CourseModulesOverviewProps {
   isTimerFinished: boolean;
   isCourseCompleted: boolean;
   onSelectModule: (moduleId: string) => void;
-  onSkipTimer: () => void;
   onOpenQuiz: () => void;
   onOpenCertificate: () => void;
 }
@@ -56,7 +55,6 @@ export function CourseModulesOverview({
   isTimerFinished,
   isCourseCompleted,
   onSelectModule,
-  onSkipTimer,
   onOpenQuiz,
   onOpenCertificate,
 }: CourseModulesOverviewProps) {
@@ -86,7 +84,6 @@ export function CourseModulesOverview({
   const INITIAL_TIMER_SECONDS = initialTimerSeconds;
   const formatTime = (seconds: number) => formatStudyTime(seconds);
   const setSelectedModuleId = onSelectModule;
-  const handleSkipTimerForTesting = onSkipTimer;
   const setActiveTab = (tab: 'AULA' | 'QUIZ') => {
     if (tab === 'QUIZ') onOpenQuiz();
   };
@@ -392,16 +389,6 @@ export function CourseModulesOverview({
                           <span className={`text-xs font-semibold ${isOrcamento ? 'text-emerald-400' : isTransformacaoDigital ? 'text-cyan-400' : 'text-purple-300'}`}>
                             {Math.round(((INITIAL_TIMER_SECONDS - timeLeft) / INITIAL_TIMER_SECONDS) * 100)}% concluído
                           </span>
-                          {!isTimerFinished && (
-                            <button
-                              type="button"
-                              onClick={handleSkipTimerForTesting}
-                              className={`text-xs ${isOrcamento ? 'text-emerald-400' : isTransformacaoDigital ? 'text-cyan-400' : 'text-purple-400'} hover:underline cursor-pointer`}
-                              title="Atalho de teste para validação imediata"
-                            >
-                              (pular tempo)
-                            </button>
-                          )}
                         </div>
                       </div>
 
@@ -439,17 +426,6 @@ export function CourseModulesOverview({
                       <BookOpen className="w-3.5 h-3.5 text-purple-400" />
                       <span>{completedInCourse.length} de {course?.modules?.length || 4} módulos concluídos</span>
                     </div>
-                  )}
-
-                  {hasReadingTimer && !isTimerFinished && (
-                    <button
-                      type="button"
-                      onClick={handleSkipTimerForTesting}
-                      className={`text-xs ${isOrcamento ? 'text-emerald-400' : 'text-purple-400'} hover:underline cursor-pointer`}
-                      title="Atalho de teste para validação imediata"
-                    >
-                      (pular tempo)
-                    </button>
                   )}
                 </div>
 

@@ -74,7 +74,7 @@ export default function JobsInteractiveView() {
   // =========================================================================
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedModality, setSelectedModality] = useState<string>('TODAS');
-  const [selectedContract, setSelectedContract] = useState<string>('TODOS');
+  const [selectedContract, setSelectedContract] = useState<'TODOS' | 'Jovem Aprendiz' | 'Estágio'>('TODOS');
   const [selectedArea, setSelectedArea] = useState<string>('TODAS');
   const [maxDistanceKm, setMaxDistanceKm] = useState<number>(0); // 0 = Sem limite / Todas
   const [sortBy, setSortBy] = useState<'PROXIMIDADE' | 'SALARIO' | 'RECENTE'>('PROXIMIDADE');
@@ -166,6 +166,7 @@ export default function JobsInteractiveView() {
         selectedArea,
         maxDistanceKm,
         sortBy,
+        excludedContractTypes: ['Júnior'],
       }),
     [searchQuery, selectedModality, selectedContract, selectedArea, maxDistanceKm, sortBy, distancesMap]
   );
@@ -215,7 +216,7 @@ export default function JobsInteractiveView() {
               Mapa de Vagas e Proximidade SkillHub
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Encontre oportunidades de <strong>Jovem Aprendiz</strong>, <strong>Estágio</strong> e <strong>Júnior</strong> perto da sua casa ou faculdade. Conecte cada vaga aos cursos oficiais recomendados da plataforma para acelerar sua contratação.
+              Encontre oportunidades de <strong>Jovem Aprendiz</strong> e <strong>Estágio</strong> perto da sua casa ou faculdade. Conecte cada vaga aos cursos oficiais recomendados da plataforma para acelerar sua contratação.
             </p>
           </div>
 
@@ -452,11 +453,13 @@ export default function JobsInteractiveView() {
           {/* Tipo de Contrato */}
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mr-1">Contrato:</span>
-            {['TODOS', 'Jovem Aprendiz', 'Estágio', 'Júnior'].map((contract) => (
+            {(['Jovem Aprendiz', 'Estágio'] as const).map((contract) => (
               <button
                 key={contract}
                 type="button"
-                onClick={() => setSelectedContract(contract)}
+                onClick={() =>
+                  setSelectedContract(selectedContract === contract ? 'TODOS' : contract)
+                }
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                   selectedContract === contract
                     ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'

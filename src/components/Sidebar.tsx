@@ -1,16 +1,14 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp, AppView } from '@/context/AppContext';
-import { TRACKS } from '@/data/coursesData';
 import { 
   Home,
   LayoutDashboard,
   ClipboardCheck,
   BookOpen, 
   Compass,
-  Layers,
   Sparkles,
   MapPin, 
   Calculator, 
@@ -36,9 +34,7 @@ export default function Sidebar() {
     candidateProfileType,
     isSidebarOpen,
     setIsSidebarOpen,
-    cursosInscritos,
-    completedModules,
-    quizResults
+    cursosInscritos
   } = useApp();
   const router = useRouter();
 
@@ -56,17 +52,6 @@ export default function Sidebar() {
 
   // Contagem dinâmica de cursos em andamento
   const cursosAtivosCount = cursosInscritos ? cursosInscritos.filter((c) => c.status === 'em_andamento').length : 0;
-
-  const minhasTrilhasCount = useMemo(() => {
-    const passedCourseIds = Object.keys(quizResults || {}).filter((id) => quizResults[id]?.passed);
-    const inProgressCourseIds = Object.keys(completedModules || {});
-    const activeIds = new Set([...passedCourseIds, ...inProgressCourseIds]);
-    if (activeIds.size === 0) return 0;
-    return TRACKS.filter((t) => {
-      const stepIds = t.steps ? t.steps.map((s) => s.courseId) : t.courseIds;
-      return stepIds.some((id) => activeIds.has(id));
-    }).length;
-  }, [quizResults, completedModules]);
 
   // Itens de navegação do Aluno / Candidato organizados em estrutura simétrica
   const studentNavItems: { id: AppView; label: string; icon: React.ComponentType<{ className?: string }>; badge?: string; route?: string }[] = [
@@ -102,13 +87,7 @@ export default function Sidebar() {
       icon: GraduationCap,
       badge: 'Catálogo'
     },
-    // --- GRUPO TRILHAS (Inscritas | Catálogo) ---
-    {
-      id: 'MINHAS_TRILHAS',
-      label: 'Minhas Trilhas',
-      icon: Layers,
-      badge: `${minhasTrilhasCount} Ativa${minhasTrilhasCount === 1 ? '' : 's'}`
-    },
+    // --- TRILHAS ---
     {
       id: 'TRILHAS_DISPONIVEIS',
       label: 'Explorar Trilhas',

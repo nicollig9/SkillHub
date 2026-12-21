@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Header from '@/components/Header';
 import SiteFooter from '@/components/SiteFooter';
 import { useApp } from '@/context/AppContext';
+import AvatarUploadControl from '@/components/profile/AvatarUploadControl';
 import { COURSES, TRACKS } from '@/data/coursesData';
 import { getCompletedCourses, calculateTrackProgress } from '@/domain/courseProgress';
 import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
@@ -49,7 +50,8 @@ export default function ProfilePassportPage() {
     completedModules, 
     cursosInscritos,
     candidateProfileType,
-    completeCourseAndClaimBadge
+    completeCourseAndClaimBadge,
+    updateUserAvatar
   } = useApp();
 
   // Dados do Candidato com edição local fluida
@@ -166,16 +168,15 @@ export default function ProfilePassportPage() {
             
             {/* Foto / Avatar & Dados Pessoais */}
             <div className="flex items-start sm:items-center gap-4 sm:gap-6 w-full lg:w-auto">
-              {/* Avatar com Gradiente Dourado/Roxo */}
-              <div className="relative shrink-0">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-amber-500 p-1 shadow-xl shadow-purple-950/50">
-                  <div className="w-full h-full rounded-[22px] bg-[#140826] flex items-center justify-center text-white font-extrabold text-2xl sm:text-3xl font-serif">
-                    {candidateName.split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase()}
-                  </div>
-                </div>
-                <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-emerald-500 border-2 border-[#120a22] flex items-center justify-center text-white shadow" title="Disponível para Oportunidades">
-                  <CheckCheck className="w-4 h-4" />
-                </div>
+              {/* Avatar com Upload / Remoção e Fallback Elegante */}
+              <div className="shrink-0">
+                <AvatarUploadControl
+                  avatarUrl={currentUser?.avatarUrl || student?.avatarUrl}
+                  name={candidateName}
+                  onUpdateAvatar={updateUserAvatar}
+                  size="xl"
+                  compact
+                />
               </div>
 
               {/* Informações Textuais ou Form de Edição */}
