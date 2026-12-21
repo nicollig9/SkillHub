@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '@/context/AppContext';
 import { JobVacancy } from '@/types';
+import { BAIRROS_CURITIBA } from '@/data/mockData';
 import {
   Search,
   MapPin,
@@ -16,16 +17,40 @@ import {
   RotateCcw,
   Briefcase,
   GraduationCap,
-  Eye
+  Eye,
+  RefreshCw,
+  AlertTriangle,
+  Navigation
 } from 'lucide-react';
 import JobApplicationModal from '@/components/JobApplicationModal';
 import JobDetailsModal from '@/components/JobDetailsModal';
 
+declare global {
+  interface Window {
+    L?: any;
+  }
+}
+
+const LEAFLET_CSS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+const LEAFLET_JS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+
+function getBairroCoords(bairro: string): [number, number] {
+  const norm = (bairro || '').toLowerCase();
+  const key = Object.keys(BAIRROS_CURITIBA).find(
+    (k) => norm.includes(k.toLowerCase()) || k.toLowerCase().includes(norm)
+  );
+  return key ? BAIRROS_CURITIBA[key].coords : [-25.448, -49.276];
+}
+
 export default function CuritibaProximityMap() {
-  const { student, vagas, badges } = useApp();
+  const { student, vagas, vagasSource, vagasError, refreshVagas, badges } = useApp();
 
   // Garante renderização exclusivamente no cliente após a montagem (evita erros de hidratação/SSR)
   const [isMounted, setIsMounted] = useState<boolean>(false);
+  const [mapStatus, setMapStatus] = useState<'loading' | 'ready' | 'fallback'>('loading');
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const leafletMapRef = useRef<any>(null);
+  const markersLayerRef = useRef<any>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -150,6 +175,154 @@ export default function CuritibaProximityMap() {
       return 0;
     });
   }, [activeVagas, selectedFilter, selectedRegion, searchQuery, sortBy]);
+
+  // Carrega Leaflet CSS + JS dinamicamente e inicializa o mapa geolocalizado de Curitiba
+  useEffect(() => {
+    if (!isMounted || !mapContainerRef.current) return;
+
+    let cancelled = false;
+
+    const ensureLeafletCss = () => {
+      if (!document.querySelector('link[data-skillhub-leaflet="1"]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = LEAFLET_CSS_URL;
+        link.setAttribute('data-skillhub-leaflet', '1');
+        document.head.appendChild(link);
+      }
+    };
+
+    const loadLeafletJs = (): Promise<any> => {
+      if (window.L) return Promise.resolve(window.L);
+      return new Promise((resolve, reject) => {
+        const existingScript = document.querySelector('script[data-skillhub-leaflet="1"]') as HTMLScriptElement | null;
+        if (existingScript) {
+          existingScript.addEventListener('load', () => resolve(window.L));
+          existingScript.addEventListener('error', () => reject(new Error('Falha ao carregar Leaflet.js')));
+          setTimeout(() => (window.L ? resolve(window.L) : reject(new Error('Timeout Leaflet'))), 5000);
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = LEAFLET_JS_URL;
+        script.async = true;
+        script.setAttribute('data-skillhub-leaflet', '1');
+        const timer = setTimeout(() => reject(new Error('Timeout ao carregar Leaflet.js')), 6000);
+        script.onload = () => {
+          clearTimeout(timer);
+          if (window.L) resolve(window.L);
+          else reject(new Error('Leaflet não inicializou window.L'));
+        };
+        script.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error('Não foi possível baixar Leaflet.js'));
+        };
+        document.head.appendChild(script);
+      });
+    };
+
+    const initMap = async () => {
+      try {
+        ensureLeafletCss();
+        const L = await loadLeafletJs();
+        if (cancelled || !mapContainerRef.current) return;
+
+        if (!leafletMapRef.current) {
+          const map = L.map(mapContainerRef.current, {
+            center: [-25.475, -49.285],
+            zoom: 11,
+            scrollWheelZoom: false,
+          });
+
+          const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap • SkillHub Curitiba',
+            maxZoom: 18,
+          });
+          tiles.on('tileerror', () => {
+            // Mantém marcadores visíveis mesmo se tiles demorarem
+          });
+          tiles.addTo(map);
+
+          markersLayerRef.current = L.layerGroup().addTo(map);
+          leafletMapRef.current = map;
+
+          setTimeout(() => {
+            try {
+              map.invalidateSize();
+            } catch {}
+          }, 150);
+        }
+
+        setMapStatus('ready');
+      } catch (err) {
+        console.warn('Leaflet indisponível — ativando mapa SVG interativo de Curitiba:', err);
+        if (!cancelled) setMapStatus('fallback');
+      }
+    };
+
+    initMap();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isMounted]);
+
+  // Atualiza os marcadores do mapa sempre que as vagas filtradas mudarem
+  useEffect(() => {
+    const map = leafletMapRef.current;
+    const layer = markersLayerRef.current;
+    const L = typeof window !== 'undefined' ? window.L : null;
+    if (!map || !layer || !L || mapStatus !== 'ready') return;
+
+    layer.clearLayers();
+
+    const groupedByBairro = new Map<string, JobVacancy[]>();
+    for (const v of filteredVagas) {
+      const key = v.bairro || 'Curitiba';
+      const arr = groupedByBairro.get(key) || [];
+      arr.push(v);
+      groupedByBairro.set(key, arr);
+    }
+
+    const bounds: [number, number][] = [];
+    groupedByBairro.forEach((jobsInBairro, bairro) => {
+      const coords = getBairroCoords(bairro);
+      bounds.push(coords);
+
+      const isSelected = selectedRegion !== 'TODOS' && bairro.toLowerCase().includes(selectedRegion.toLowerCase());
+      const marker = L.circleMarker(coords, {
+        radius: Math.min(18, 9 + jobsInBairro.length * 2),
+        color: isSelected ? '#FBBF24' : '#8B5CF6',
+        weight: 2.5,
+        fillColor: isSelected ? '#F59E0B' : '#7C3AED',
+        fillOpacity: 0.85,
+      });
+
+      const first = jobsInBairro[0];
+      marker.bindPopup(`
+        <div style="font-family: sans-serif; min-width: 190px;">
+          <strong style="color: #4C1D95;">${bairro}</strong> (${jobsInBairro.length} ${jobsInBairro.length === 1 ? 'vaga' : 'vagas'})<br/>
+          <span style="font-size: 12px; color: #334155;">Ex.: ${first.titulo}</span><br/>
+          <span style="font-size: 11px; color: #64748B;">${first.empresaNome}</span>
+        </div>
+      `);
+      marker.on('click', () => {
+        setSelectedRegion((prev) => (prev === bairro ? 'TODOS' : bairro));
+      });
+      marker.addTo(layer);
+    });
+
+    if (bounds.length > 0) {
+      try {
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 12 });
+      } catch {}
+    }
+
+    setTimeout(() => {
+      try {
+        map.invalidateSize();
+      } catch {}
+    }, 100);
+  }, [filteredVagas, mapStatus, selectedRegion]);
 
   // Abrir modal de candidatura
   const handleOpenApply = (vaga: JobVacancy) => {
@@ -503,6 +676,123 @@ export default function CuritibaProximityMap() {
             </button>
           )}
         </div>
+      </div>
+
+      {/* ===================================================== */}
+      {/* STATUS DA LIGAÇÃO COM public.vagas (SUPABASE VS DEMO) */}
+      {/* ===================================================== */}
+      <div
+        className={`w-full rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs ${
+          vagasSource === 'supabase'
+            ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+            : vagasSource === 'error'
+            ? 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+            : 'bg-amber-950/35 border-amber-500/40 text-amber-200'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          {vagasSource === 'supabase' ? (
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          )}
+          <span>
+            {vagasSource === 'loading' && 'A consultar vagas ativas em public.vagas no Supabase...'}
+            {vagasSource === 'supabase' &&
+              `Ligado ao Supabase: ${allVagasCount} vaga(s) ativa(s) carregada(s) diretamente de public.vagas.`}
+            {vagasSource === 'demo' &&
+              `Ligado ao Supabase, mas public.vagas tem 0 vagas ativas no momento — a exibir ${allVagasCount} vagas de demonstração local em Curitiba/RMC.`}
+            {vagasSource === 'error' &&
+              `Não foi possível ler public.vagas (${vagasError || 'erro de ligação'}) — a exibir vagas de demonstração local.`}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => void refreshVagas()}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition-colors cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${vagasSource === 'loading' ? 'animate-spin' : ''}`} />
+          <span>Atualizar Vagas</span>
+        </button>
+      </div>
+
+      {/* ===================================================== */}
+      {/* MAPA GEOLOCALIZADO INTERATIVO DE CURITIBA & RMC       */}
+      {/* ===================================================== */}
+      <div className="w-full bg-[#140E24] border border-[#2D1B4E]/80 rounded-3xl p-4 sm:p-5 shadow-xl space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Navigation className="w-4 h-4 text-purple-400" />
+            <h2 className="text-sm sm:text-base font-bold text-white">
+              Mapa Geolocalizado de Curitiba &amp; Região Metropolitana
+            </h2>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-950 text-purple-200 border border-purple-500/30">
+              {mapStatus === 'ready' ? 'Mapa Interativo (Leaflet)' : mapStatus === 'fallback' ? 'Modo Radar Local (Fallback)' : 'A carregar mapa...'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+            <span>Clique num marcador ou bairro para filtrar</span>
+            {selectedRegion !== 'TODOS' && (
+              <button
+                type="button"
+                onClick={() => setSelectedRegion('TODOS')}
+                className="px-2.5 py-1 rounded-lg bg-purple-600/30 text-purple-200 border border-purple-500/40 font-bold hover:bg-purple-600/50 cursor-pointer"
+              >
+                Ver Todos os Bairros
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Contentor explícito do mapa Leaflet */}
+        <div
+          ref={mapContainerRef}
+          id="curitibaLeafletMap"
+          className={`w-full h-[340px] rounded-2xl overflow-hidden border border-[#2D1B4E] bg-[#0D0818] relative z-10 ${
+            mapStatus === 'fallback' ? 'hidden' : 'block'
+          }`}
+        />
+
+        {/* Fallback visual interativo por coordenadas caso Leaflet não carregue */}
+        {mapStatus === 'fallback' && (
+          <div className="w-full rounded-2xl border border-[#2D1B4E] bg-gradient-to-br from-[#0D0818] via-[#150C29] to-[#0D0818] p-4 space-y-3">
+            <p className="text-xs text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>Biblioteca de mapa externo indisponível; a exibir radar interativo de bairros de Curitiba &amp; RMC.</span>
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+              {Object.entries(BAIRROS_CURITIBA).map(([bairroKey, info]) => {
+                const countInBairro = activeVagas.filter((v) =>
+                  v.bairro.toLowerCase().includes(bairroKey.toLowerCase())
+                ).length;
+                const active = selectedRegion.toLowerCase() === bairroKey.toLowerCase();
+                return (
+                  <button
+                    key={bairroKey}
+                    type="button"
+                    onClick={() => setSelectedRegion(active ? 'TODOS' : bairroKey)}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      active
+                        ? 'bg-purple-600/30 border-amber-400 text-white'
+                        : 'bg-[#171126] border-[#2D1B4E] text-zinc-300 hover:border-purple-500/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold truncate">{bairroKey}</span>
+                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-purple-950 text-purple-200 border border-purple-500/30">
+                        {countInBairro}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-zinc-400 block mt-1">
+                      {info.coords[0].toFixed(3)}, {info.coords[1].toFixed(3)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ===================================================== */}

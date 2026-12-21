@@ -8,6 +8,8 @@ export type CandidateProfileType =
 
 export type UserType = CandidateProfileType | 'EMPRESA';
 
+export type NormalizedUserType = 'empresa' | 'aluno' | 'estagiario';
+
 export interface UserCourseItem {
   id: string;
   courseId: string;
@@ -28,6 +30,7 @@ export interface UserAccount {
   username?: string;
   email: string;
   role: UserRole;
+  normalizedType?: NormalizedUserType;
   profileType: CandidateProfileType;
   bairro: string;
   cidade: string;
@@ -54,10 +57,21 @@ export interface UserAccount {
     turno: string;
     comprovanteValido: boolean;
   };
+  estagiarioData?: {
+    idEstagiario: number;
+    idAluno: number;
+    instituicaoEnsino?: string | null;
+    curso?: string | null;
+    semestre?: string | null;
+    areaInteresse?: string | null;
+    situacao?: string | null;
+  };
   empresaData?: {
+    idEmpresa?: number;
     razaoSocial: string;
     nomeFantasia: string;
     cnpj: string;
+    validadoCnpj?: boolean;
     ramoAtuacao: string;
     cnae?: string;
     responsavelRh: string;

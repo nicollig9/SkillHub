@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { BAIRROS_CURITIBA } from '@/data/mockData';
 import { JobVacancy, Badge } from '@/types';
@@ -227,7 +227,7 @@ const DEMO_COMPANIES_CURITIBA = [
 ];
 
 export default function RecruiterDashboard() {
-  const { student, vagas, badges, applications, addNewVacancy, currentUser, showToast } = useApp();
+  const { student, vagas, badges, applications, addNewVacancy, currentUser, showToast, isDemoMode } = useApp();
 
   // Sistema de Abas Principais
   const [activeTab, setActiveTab] = useState<'PUBLICAR_VAGA' | 'BUSCA_ATIVA' | 'KANBAN' | 'MARCA_EMPREGADORA'>('PUBLICAR_VAGA');
@@ -235,13 +235,35 @@ export default function RecruiterDashboard() {
   // =========================================================================
   // 1. DADOS DE ONBOARDING & CADASTRO DA EMPRESA
   // =========================================================================
-  const [empresaCnpj, setEmpresaCnpj] = useState('01.323.714/0001-09');
-  const [empresaRazao, setEmpresaRazao] = useState('Renault do Brasil S.A.');
-  const [empresaFantasia, setEmpresaFantasia] = useState('Renault Curitiba & Polo Automotivo');
-  const [empresaBairro, setEmpresaBairro] = useState('CIC');
+  const [empresaCnpj, setEmpresaCnpj] = useState(
+    currentUser?.empresaData?.cnpj || '01.323.714/0001-09'
+  );
+  const [empresaRazao, setEmpresaRazao] = useState(
+    currentUser?.empresaData?.razaoSocial || 'Renault do Brasil S.A.'
+  );
+  const [empresaFantasia, setEmpresaFantasia] = useState(
+    currentUser?.empresaData?.nomeFantasia || currentUser?.empresaData?.razaoSocial || 'Renault Curitiba & Polo Automotivo'
+  );
+  const [empresaBairro, setEmpresaBairro] = useState(
+    currentUser?.bairro || 'CIC'
+  );
   const [empresaPorte, setEmpresaPorte] = useState<'Startup' | 'Pequena Empresa' | 'Média Empresa' | 'Grande Empresa'>('Grande Empresa');
-  const [isCnpjValidado, setIsCnpjValidado] = useState(true);
+  const [isCnpjValidado, setIsCnpjValidado] = useState(
+    isDemoMode ? true : Boolean(currentUser?.empresaData?.validadoCnpj ?? false)
+  );
   const [showEditCompanyModal, setShowEditCompanyModal] = useState(false);
+
+  useEffect(() => {
+    const emp = currentUser?.empresaData;
+    if (!emp || isDemoMode) return;
+    setEmpresaCnpj(emp.cnpj || 'Não informado');
+    setEmpresaRazao(emp.razaoSocial || 'Empresa Cadastrada');
+    setEmpresaFantasia(emp.nomeFantasia || emp.razaoSocial || 'Empresa Cadastrada');
+    if (currentUser?.bairro) {
+      setEmpresaBairro(currentUser.bairro);
+    }
+    setIsCnpjValidado(Boolean(emp.validadoCnpj));
+  }, [currentUser, isDemoMode]);
 
   // =========================================================================
   // 2. FORMULÁRIO DE PUBLICAÇÃO DE VAGA EM 3 PASSOS
@@ -417,7 +439,7 @@ export default function RecruiterDashboard() {
     }
 
     const result = addNewVacancy({
-      idEmpresa: 101,
+      idEmpresa: currentUser?.empresaData?.idEmpresa || 101,
       empresaNome: empresaFantasia || empresaRazao,
       empresaCnpjMasked: empresaCnpj,
       titulo: vagaCargo,

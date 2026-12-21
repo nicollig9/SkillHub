@@ -12,7 +12,10 @@
   
   <!-- FontAwesome 6 Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  
+
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
   <!-- Design System CSS -->
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -62,11 +65,16 @@
           <span>Tema Claro</span>
         </button>
 
+        <button id="authHeaderBtn" class="btn btn-outline btn-sm" onclick="app.openAuthModal()" title="Entrar ou Cadastrar Aluno">
+          <i class="fa-solid fa-right-to-bracket"></i>
+          <span>Entrar / Cadastrar</span>
+        </button>
+
         <a href="#dashboard" class="user-pill spa-nav-trigger">
-          <div class="user-avatar-sm">GA</div>
+          <div id="headerUserAvatar" class="user-avatar-sm">SH</div>
           <div class="user-info-sm">
-            <span class="user-name-sm">Gabriel Alencar</span>
-            <span class="user-role-sm">Boqueirão • Jovem Aprendiz</span>
+            <span id="headerUserName" class="user-name-sm">Visitante</span>
+            <span id="headerUserRole" class="user-role-sm">Faça login ou cadastre-se</span>
           </div>
         </a>
 
@@ -271,11 +279,59 @@
               <option value="estagio">Estágio (Ensino Médio/Técnico)</option>
             </select>
           </div>
+
+          <button id="refreshJobsBtn" class="btn btn-outline btn-sm" onclick="app.loadSupabaseJobs()" title="Recarregar vagas e empresas do Supabase">
+            <i class="fa-solid fa-rotate"></i> Atualizar Dados
+          </button>
+        </div>
+
+        <!-- BANNER DE STATUS DA INTEGRAÇÃO SUPABASE (VAGAS) -->
+        <div id="jobsSupabaseBanner" class="supabase-status-banner">
+          <i class="fa-solid fa-spinner fa-spin"></i> Conectando ao Supabase para carregar vagas reais...
+        </div>
+
+        <!-- MAPA GEOLOCALIZADO DE CURITIBA & RMC (LEAFLET + FALLBACK INTERATIVO) -->
+        <div id="curitibaMapCard" class="curitiba-map-card">
+          <div class="curitiba-map-header">
+            <div>
+              <h3><i class="fa-solid fa-map-location-dot"></i> Mapa Geolocalizado de Curitiba &amp; RMC</h3>
+              <p id="curitibaMapStatusText" class="curitiba-map-subtitle">Carregando mapa interativo de bairros e oportunidades...</p>
+            </div>
+            <div class="curitiba-map-actions">
+              <button type="button" class="btn btn-outline btn-sm" onclick="app.selectNeighborhood('all')">
+                <i class="fa-solid fa-crosshairs"></i> Ver Todos os Bairros
+              </button>
+            </div>
+          </div>
+
+          <div class="neighborhood-chips-bar" id="neighborhoodChipsBar">
+            <button type="button" class="neighborhood-tag-btn active" data-zone="all" onclick="app.selectNeighborhood('all')">Todos</button>
+            <button type="button" class="neighborhood-tag-btn" data-zone="CIC" onclick="app.selectNeighborhood('CIC')">CIC</button>
+            <button type="button" class="neighborhood-tag-btn" data-zone="Boqueirão" onclick="app.selectNeighborhood('Boqueirão')">Boqueirão</button>
+            <button type="button" class="neighborhood-tag-btn" data-zone="Centro" onclick="app.selectNeighborhood('Centro')">Centro</button>
+            <button type="button" class="neighborhood-tag-btn" data-zone="Portão" onclick="app.selectNeighborhood('Portão')">Portão</button>
+            <button type="button" class="neighborhood-tag-btn" data-zone="Tatuquara" onclick="app.selectNeighborhood('Tatuquara')">Tatuquara</button>
+            <button type="button" class="neighborhood-tag-btn" data-zone="Batel" onclick="app.selectNeighborhood('Batel')">Batel</button>
+          </div>
+
+          <div id="curitibaMap" class="curitiba-leaflet-map" aria-label="Mapa geolocalizado de vagas em Curitiba"></div>
+          <div id="curitibaMapFallback" class="curitiba-map-fallback" style="display: none;"></div>
         </div>
 
         <!-- LISTAGEM DE VAGAS -->
         <div id="jobsListContainer" class="jobs-grid">
           <!-- Preenchido via app.js -->
+        </div>
+
+        <!-- EMPRESAS PARCEIRAS (SUPABASE public.empresas) -->
+        <div class="dashboard-section" style="margin-top: 2.5rem;">
+          <div class="dash-section-title">
+            <h3><i class="fa-solid fa-building-shield"></i> Empresas Parceiras Verificadas (Supabase)</h3>
+            <span id="empresasCountBadge" class="badge-tag purple">Carregando...</span>
+          </div>
+          <div id="empresasListContainer" class="empresas-grid">
+            <!-- Preenchido via app.js -->
+          </div>
         </div>
 
       </div>
@@ -289,19 +345,58 @@
         
         <div class="dashboard-header-card">
           <div class="dashboard-profile-header">
-            <div class="user-avatar-lg">GA</div>
+            <div id="dashAvatar" class="user-avatar-lg">SH</div>
             <div>
-              <h2 id="dashStudentName">Gabriel Alencar dos Santos</h2>
-              <p class="dash-meta"><i class="fa-solid fa-location-dot"></i> Boqueirão, Curitiba/PR • <i class="fa-solid fa-school"></i> 2º Ano Ensino Médio (Turno Manhã)</p>
+              <h2 id="dashStudentName">Visitante SkillHub</h2>
+              <p id="dashStudentMeta" class="dash-meta"><i class="fa-solid fa-database"></i> Conecte-se para sincronizar seu cadastro com o Supabase</p>
             </div>
           </div>
           <div class="dashboard-profile-actions">
-            <button class="btn btn-outline btn-sm" onclick="app.generateCurriculumModal()">
+            <button id="dashAuthActionBtn" class="btn btn-primary btn-sm" onclick="app.openAuthModal()">
+              <i class="fa-solid fa-right-to-bracket"></i> Entrar / Cadastrar
+            </button>
+            <button id="dashEditProfileBtn" class="btn btn-outline btn-sm" onclick="app.openEditProfileModal()">
+              <i class="fa-solid fa-pen-to-square"></i> Editar Dados
+            </button>
+            <button id="dashChangePasswordBtn" class="btn btn-outline btn-sm" onclick="app.openChangePasswordModal()">
+              <i class="fa-solid fa-key"></i> Alterar Senha
+            </button>
+            <button class="btn btn-outline btn-sm" onclick="app.openCvModal()">
               <i class="fa-solid fa-file-pdf"></i> Gerar Currículo com Badges
             </button>
             <button class="btn btn-outline btn-sm" onclick="app.openLgpdModal()">
               <i class="fa-solid fa-user-shield"></i> Privacidade & LGPD
             </button>
+          </div>
+        </div>
+
+        <!-- Resumo do Aluno no Supabase (public.alunos) -->
+        <div id="supabaseStudentSection" class="dashboard-section">
+          <div class="dash-section-title">
+            <h3><i class="fa-solid fa-id-card"></i> Meu Cadastro no Supabase (<code>public.alunos</code>)</h3>
+            <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <span class="badge-tag cyan">Cursos: <strong id="dashEnrolledCount">0</strong></span>
+              <span class="badge-tag purple">Badges: <strong id="dashBadgesCount">0</strong></span>
+            </div>
+          </div>
+          <div id="supabaseAlunoCard" class="supabase-card">
+            <!-- Preenchido via app.js -->
+          </div>
+          <div id="bureaucracyStatusBox" class="bureaucracy-box" style="margin-top: 1rem;">
+            <!-- Preenchido via app.js -->
+          </div>
+        </div>
+
+        <!-- Seção: Minhas Candidaturas (Supabase public.candidaturas) -->
+        <div class="dashboard-section">
+          <div class="dash-section-title">
+            <h3><i class="fa-solid fa-paper-plane"></i> Minhas Candidaturas Enviadas (Supabase)</h3>
+            <button class="btn btn-outline btn-sm" onclick="app.loadSupabaseApplications()">
+              <i class="fa-solid fa-rotate"></i> Atualizar
+            </button>
+          </div>
+          <div id="applicationsListContainer" class="applications-grid">
+            <!-- Preenchido via app.js -->
           </div>
         </div>
 
@@ -438,6 +533,131 @@
     </div>
   </div>
 
+  <!-- MODAL DE AUTENTICAÇÃO / CADASTRO SUPABASE (supabase.auth + public.alunos) -->
+  <div id="authModal" class="modal-overlay">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-user-shield"></i> Conta do Aluno (Supabase Auth)</h3>
+        <button class="modal-close-btn" onclick="app.closeModals()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button type="button" id="authTabLogin" class="auth-tab-btn active" onclick="app.switchAuthTab('login')">
+            <i class="fa-solid fa-right-to-bracket"></i> Entrar
+          </button>
+          <button type="button" id="authTabRegister" class="auth-tab-btn" onclick="app.switchAuthTab('register')">
+            <i class="fa-solid fa-user-plus"></i> Cadastrar Aluno
+          </button>
+        </div>
+
+        <div id="authFeedbackBanner" class="auth-feedback" style="display: none;"></div>
+
+        <!-- FORMULÁRIO DE LOGIN -->
+        <form id="authLoginForm" onsubmit="app.handleAuthLogin(event)">
+          <div class="form-group">
+            <label for="loginEmail">E-mail *</label>
+            <input type="email" id="loginEmail" placeholder="aluno@exemplo.com" required autocomplete="email" />
+          </div>
+          <div class="form-group">
+            <label for="loginPassword">Senha *</label>
+            <div class="password-input-wrap">
+              <input type="password" id="loginPassword" placeholder="Sua senha (mín. 6 caracteres)" required minlength="6" autocomplete="current-password" />
+              <button type="button" class="password-toggle-btn" onclick="app.togglePasswordVisibility('loginPassword', this)" aria-label="Mostrar senha" aria-pressed="false">
+                <i class="fa-regular fa-eye"></i>
+              </button>
+            </div>
+          </div>
+          <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 1rem;">
+            <i class="fa-solid fa-lock"></i> Autenticação segura via <code>supabase.auth.signInWithPassword</code>. Nenhuma senha é armazenada em texto simples.
+          </p>
+          <button type="submit" id="authLoginSubmitBtn" class="btn btn-primary" style="width: 100%;">
+            <i class="fa-solid fa-right-to-bracket"></i> Entrar na Minha Conta
+          </button>
+        </form>
+
+        <!-- FORMULÁRIO DE CADASTRO (supabase.auth.signUp + public.alunos) -->
+        <form id="authRegisterForm" style="display: none;" onsubmit="app.handleAuthRegister(event)">
+          <div class="form-group">
+            <label for="regNome">Nome Completo * <small>(NOT NULL)</small></label>
+            <input type="text" id="regNome" placeholder="Ex.: Maria Clara Souza" required />
+          </div>
+          <div class="form-group">
+            <label for="regEmail">E-mail * <small>(NOT NULL)</small></label>
+            <input type="email" id="regEmail" placeholder="maria@exemplo.com" required autocomplete="email" />
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="regCpf">CPF</label>
+              <input type="text" id="regCpf" placeholder="000.000.000-00" maxlength="14" />
+            </div>
+            <div class="form-group">
+              <label for="regTelefone">Telefone / WhatsApp</label>
+              <input type="text" id="regTelefone" placeholder="(41) 99999-9999" maxlength="20" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="regPassword">Senha * <small>(mín. 6 caracteres; aceita @, #, !, $, etc.)</small></label>
+            <div class="password-input-wrap">
+              <input type="password" id="regPassword" placeholder="Crie uma senha forte (ex.: Aluno@2026!)" required minlength="6" autocomplete="new-password" />
+              <button type="button" class="password-toggle-btn" onclick="app.togglePasswordVisibility('regPassword', this)" aria-label="Mostrar senha" aria-pressed="false">
+                <i class="fa-regular fa-eye"></i>
+              </button>
+            </div>
+          </div>
+          <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 1rem;">
+            <i class="fa-solid fa-shield-halved"></i> A senha é enviada exclusivamente para o <code>supabase.auth.signUp()</code> (com hash seguro no Auth), mantendo <code>alunos.senha_hash</code> sem texto aberto.
+          </p>
+          <button type="submit" id="authRegisterSubmitBtn" class="btn btn-primary" style="width: 100%;">
+            <i class="fa-solid fa-user-check"></i> Criar Cadastro de Aluno
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE ALTERAÇÃO DE PALAVRA-PASSE (supabase.auth.updateUser) -->
+  <div id="changePasswordModal" class="modal-overlay">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-key"></i> Alterar Palavra-passe (Supabase Auth)</h3>
+        <button class="modal-close-btn" onclick="app.closeModals()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;">
+          Atualiza a sua palavra-passe diretamente em <code>supabase.auth.updateUser({ password })</code> (mínimo 6 caracteres; aceita caracteres especiais como <code>@</code>, <code>#</code>, <code>!</code>, <code>$</code>). A coluna <code>alunos.senha_hash</code> permanece inalterada para auditoria.
+        </p>
+
+        <div id="changePasswordFeedback" class="auth-feedback" style="display: none;"></div>
+
+        <form id="changePasswordForm" onsubmit="app.handleChangePassword(event)">
+          <div class="form-group">
+            <label for="newPassword">Nova Palavra-passe *</label>
+            <div class="password-input-wrap">
+              <input type="password" id="newPassword" placeholder="Mínimo 6 caracteres" required minlength="6" autocomplete="new-password" />
+              <button type="button" class="password-toggle-btn" onclick="app.togglePasswordVisibility('newPassword', this)" aria-label="Mostrar nova senha" aria-pressed="false">
+                <i class="fa-regular fa-eye"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="confirmNewPassword">Confirmar Nova Palavra-passe *</label>
+            <div class="password-input-wrap">
+              <input type="password" id="confirmNewPassword" placeholder="Repita a nova palavra-passe" required minlength="6" autocomplete="new-password" />
+              <button type="button" class="password-toggle-btn" onclick="app.togglePasswordVisibility('confirmNewPassword', this)" aria-label="Mostrar confirmação de senha" aria-pressed="false">
+                <i class="fa-regular fa-eye"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="changePasswordSubmitBtn" class="btn btn-primary" style="width: 100%;">
+            <i class="fa-solid fa-check"></i> Salvar Nova Palavra-passe
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL DE EMENTA DE CURSO -->
   <div id="courseDetailsModal" class="modal-overlay">
     <div class="modal-dialog">
@@ -450,6 +670,79 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-outline" onclick="app.closeModals()">Fechar</button>
+        <button id="courseDetailsActionBtn" class="btn btn-primary">Matricular-se</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE DETALHES DA EMPRESA & VAGA -->
+  <div id="companyModal" class="modal-overlay">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="companyModalTitle"><i class="fa-solid fa-building"></i> Detalhes da Vaga</h3>
+        <button class="modal-close-btn" onclick="app.closeModals()">&times;</button>
+      </div>
+      <div id="companyModalBody" class="modal-body">
+        <!-- Renderizado dinamicamente -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="app.closeModals()">Fechar</button>
+        <button id="companyModalActionBtn" class="btn btn-coral">Candidatar-se</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE CHECKLIST / PRÉ-REQUISITOS -->
+  <div id="checklistModal" class="modal-overlay">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="checklistModalTitle"><i class="fa-solid fa-list-check"></i> Pré-requisitos</h3>
+        <button class="modal-close-btn" onclick="app.closeModals()">&times;</button>
+      </div>
+      <div id="checklistModalBody" class="modal-body">
+        <!-- Renderizado dinamicamente -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="app.closeModals()">Fechar</button>
+        <button id="checklistModalActionBtn" class="btn btn-primary">Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE EDIÇÃO DE CADASTRO DO ALUNO -->
+  <div id="profileModal" class="modal-overlay">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-id-card"></i> Dados Cadastrais do Aluno</h3>
+        <button class="modal-close-btn" onclick="app.closeModals()">&times;</button>
+      </div>
+      <div id="profileModalBody" class="modal-body">
+        <!-- Renderizado dinamicamente -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="app.closeModals()">Cancelar</button>
+        <button id="profileModalSaveBtn" class="btn btn-primary" onclick="app.saveProfileData()">
+          <i class="fa-solid fa-floppy-disk"></i> Salvar no Supabase & Local
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE CURRÍCULO COM BADGES -->
+  <div id="cvModal" class="modal-overlay">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-file-pdf"></i> Currículo SkillHub com Badges</h3>
+        <button class="modal-close-btn" onclick="app.closeModals()">&times;</button>
+      </div>
+      <div id="cvSheetContent" class="modal-body">
+        <!-- Renderizado dinamicamente -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="app.closeModals()">Fechar</button>
+        <button class="btn btn-primary" onclick="app.printCv()">
+          <i class="fa-solid fa-print"></i> Imprimir / Salvar PDF
+        </button>
       </div>
     </div>
   </div>
@@ -539,7 +832,7 @@
     </div>
   </footer>
 
-  <!-- SCRIPT SPA DA APLICAÇÃO -->
-  <script src="app.js"></script>
+  <!-- SCRIPT SPA DA APLICAÇÃO (ESM + SUPABASE) -->
+  <script type="module" src="app.js"></script>
 </body>
 </html>

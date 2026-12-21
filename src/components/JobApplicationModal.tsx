@@ -90,7 +90,7 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
     }
   };
 
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
     if (resumeType === 'SEM_CURRICULO') {
       showToast('Atenção', 'Crie seu currículo antes de enviar ou selecione o Currículo SkillHub.', 'warning');
       return;
@@ -103,10 +103,8 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
 
     setIsSubmitting(true);
 
-    setTimeout(() => {
-      const protocoloCode = `#CAND-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-
-      applyToJob(vaga.id, {
+    try {
+      const result = await applyToJob(vaga.id, {
         curriculoTipo: resumeType === 'PDF_ANEXADO' ? 'PDF_ANEXADO' : 'CURRICULO_SKILLHUB',
         curriculoNomeArquivo: resumeType === 'PDF_ANEXADO' ? uploadedFileName : `Curriculo_${candidateName.replace(/\s+/g, '_')}_SkillHub.pdf`,
         cartaApresentacao: coverLetter,
@@ -117,13 +115,20 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
         ]
       });
 
-      setIsSubmitting(false);
+      if (!result.success) {
+        setIsSubmitting(false);
+        return;
+      }
+
+      const protocoloCode = result.protocolo || `#CAND-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
       setGeneratedProtocol(protocoloCode);
 
       if (onSuccess) {
         onSuccess(protocoloCode);
       }
-    }, 700);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const copyProtocol = () => {

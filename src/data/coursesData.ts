@@ -338,7 +338,7 @@ export const COURSES: Course[] = [
     trackId: 'trilha-comunicacao-relacionamento',
     trackName: 'Trilha Comunicação & Relacionamento Profissional',
     category: 'Administração e Negócios',
-    targetAudienceType: ['JOVEM_APRENDIZ', 'ESTUDANTE', 'PRIMEIRO_EMPREGO', 'ESTAGIARIO', 'TODOS'],
+    targetAudienceType: ['JOVEM_APRENDIZ', 'ESTUDANTE', 'PRIMEIRO_EMPREGO', 'ESTAGIARIO'],
     title: 'Comunicação Escrita, E-mails e Redação Corporativa',
     subtitle: 'Domine a arte de redigir mensagens corporativas claras, estruturar e-mails que geram respostas rápidas, elaborar relatórios e utilizar ferramentas digitais com assertividade.',
     hours: 12,
@@ -2434,7 +2434,7 @@ export const COURSES: Course[] = [
     trackId: 'trilha-comunicacao-relacionamento',
     trackName: 'Trilha Comunicação & Relacionamento Profissional',
     category: 'Saúde Mental & Desenvolvimento Pessoal',
-    targetAudienceType: ['PRIMEIRO_EMPREGO', 'JOVEM_APRENDIZ', 'ESTUDANTE', 'ESTAGIARIO', 'TODOS'],
+    targetAudienceType: ['PRIMEIRO_EMPREGO', 'JOVEM_APRENDIZ', 'ESTUDANTE', 'ESTAGIARIO'],
     title: 'Equilíbrio Emocional, Ansiedade e Foco no Trabalho',
     subtitle: 'Aprenda a reconhecer o ciclo da ansiedade, cultivar autocuidado emocional, sustentar a concentração no trabalho e agir com intenção em momentos de pressão.',
     hours: 1,
@@ -5918,32 +5918,23 @@ export const COURSES: Course[] = [
 
 ];
 
-
-
-
+// Garantir propriedades e visibilidade do curso Orçamento do Primeiro Salário
+const orcamentoCourse = COURSES.find((c) => c.id === 'orcamento-primeiro-salarial' || c.id === 'curso-orcamento-primeiro-salario');
 if (orcamentoCourse) {
-
-
-
-
-
-  orcamentoCourse.targetAudienceType = ['PRIMEIRO_EMPREGO', 'JOVEM_APRENDIZ', 'ESTUDANTE', 'ESTAGIARIO', 'TODOS'];
+  orcamentoCourse.id = 'orcamento-primeiro-salarial';
+  orcamentoCourse.category = 'Finanças Pessoais';
+  orcamentoCourse.isPublished = true;
+  orcamentoCourse.active = true;
+  orcamentoCourse.visible = true;
+  orcamentoCourse.targetAudienceType = ['PRIMEIRO_EMPREGO', 'JOVEM_APRENDIZ', 'ESTUDANTE', 'ESTAGIARIO'];
 }
 
-
+// Garantir propriedades e visibilidade do curso Equilíbrio Emocional
+const eqCourse = COURSES.find((c) => c.id === 'equilibrio-emocional' || c.id === 'curso-equilibrio-emocional');
 if (eqCourse) {
   eqCourse.id = 'equilibrio-emocional';
   eqCourse.isPublished = true;
   eqCourse.active = true;
   eqCourse.visible = true;
   eqCourse.category = 'Saúde Mental & Desenvolvimento Pessoal';
-}
-
-if (orcamentoCourse) {
-
-
-
-
-
-  orcamentoCourse.targetAudienceType = ['PRIMEIRO_EMPREGO', 'JOVEM_APRENDIZ', 'ESTUDANTE', 'ESTAGIARIO', 'TODOS'];
 }

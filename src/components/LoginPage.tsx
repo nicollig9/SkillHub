@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { CandidateProfileType } from '@/types';
 import { 
@@ -28,11 +29,31 @@ import {
 } from 'lucide-react';
 import { BAIRROS_CURITIBA } from '@/data/mockData';
 
+function CadastroQuerySync({
+  setAuthMode,
+  setActiveTab,
+}: {
+  setAuthMode: React.Dispatch<React.SetStateAction<'LOGIN' | 'CADASTRO' | 'DEMO'>>;
+  setActiveTab: React.Dispatch<React.SetStateAction<'CANDIDATO' | 'EMPRESA'>>;
+}) {
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get('cadastro') === '1') {
+      setAuthMode('CADASTRO');
+    }
+    if (searchParams.get('perfil')?.toLowerCase() === 'empresa') {
+      setActiveTab('EMPRESA');
+    }
+  }, [searchParams, setAuthMode, setActiveTab]);
+
+  return null;
+}
+
 export default function LoginPage() {
   const { 
     loginUser, 
-    registerCandidate, 
-    registerCompany, 
+    hydrateFromServerProfile,
     showToast, 
     getKnownAccounts,
     theme,
@@ -42,8 +63,11 @@ export default function LoginPage() {
   // Estados principais de navegação do portal
   const [activeTab, setActiveTab] = useState<'CANDIDATO' | 'EMPRESA'>('CANDIDATO');
   const [authMode, setAuthMode] = useState<'LOGIN' | 'CADASTRO' | 'DEMO'>('LOGIN');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [selectedProfile, setSelectedProfile] = useState<CandidateProfileType>('JOVEM_APRENDIZ');
   const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showRegisterPassword, setShowRegisterPassword] = useState<boolean>(false);
+  const [showRegisterConfirmPassword, setShowRegisterConfirmPassword] = useState<boolean>(false);
   const [rememberMe, setRememberMe] = useState<boolean>(true);
   const [showForgotModal, setShowForgotModal] = useState<boolean>(false);
   const [forgotEmail, setForgotEmail] = useState<string>('');
@@ -59,16 +83,39 @@ export default function LoginPage() {
   // Form Candidato
   const [candUsuario, setCandUsuario] = useState('');
   const [candEmail, setCandEmail] = useState('');
+  const [candCpf, setCandCpf] = useState('');
+  const [candTelefone, setCandTelefone] = useState('');
   const [candSenha, setCandSenha] = useState('');
   const [candConfirmSenha, setCandConfirmSenha] = useState('');
   const [candNome, setCandNome] = useState('');
   const [candBairro, setCandBairro] = useState('Boqueirão');
+  const [candInstituicao, setCandInstituicao] = useState('');
+  const [candCurso, setCandCurso] = useState('');
+  const [candSemestre, setCandSemestre] = useState('');
+  const [candAreaInteresse, setCandAreaInteresse] = useState('');
   const [termoAceito, setTermoAceito] = useState(false);
+
+  const formatCpfInput = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 11);
+    return digits
+      .replace(/^(\d{3})(\d)/, '$1.$2')
+      .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1-$2');
+  };
+
+  const formatPhoneInput = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 11);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  };
 
   // Form Empresa
   const [empStep, setEmpStep] = useState<number>(1);
   const [empEmail, setEmpEmail] = useState('');
   const [empSenha, setEmpSenha] = useState('');
+  const [empConfirmSenha, setEmpConfirmSenha] = useState('');
   const [empRazao, setEmpRazao] = useState('');
   const [empFantasia, setEmpFantasia] = useState('');
   const [empCnpj, setEmpCnpj] = useState('');
@@ -88,14 +135,63 @@ export default function LoginPage() {
   const handleCandidateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (authMode === 'LOGIN') {
-      if (!candEmail.trim()) {
-        showToast('E-mail Obrigatório', 'Por favor preencha seu e-mail ou nome de usuário.', 'warning');
+      const rawLogin = candEmail.trim().toLowerCase();
+      if (!rawLogin || !candSenha) {
+        showToast('Campos Obrigatórios', 'Informe seu e-mail e senha para entrar.', 'warning');
         return;
       }
-      loginUser(candEmail.trim(), 'ALUNO', selectedProfile, candNome || candEmail.split('@')[0]);
+
+      let resolvedEmail = rawLogin;
+      if (!rawLogin.includes('@')) {
+        const cleanHandle = rawLogin.replace(/^@/, '');
+        const match = getKnownAccounts().find(
+          (a) =>
+            a.username?.toLowerCase() === cleanHandle ||
+            a.email.split('@')[0].toLowerCase() === cleanHandle
+        );
+        if (match?.email) {
+          resolvedEmail = match.email;
+        } else {
+          showToast('Use seu E-mail', 'Informe o e-mail cadastrado para autenticar no Supabase.', 'warning');
+          return;
+        }
+      }
+
+      setIsSubmitting(true);
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: resolvedEmail,
+            password: candSenha,
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || 'Não foi possível entrar.');
+        }
+
+        hydrateFromServerProfile(data);
+      } catch (err: any) {
+        console.error('Erro no login do candidato:', err);
+        showToast('Erro ao Entrar', err.message || 'E-mail ou senha inválidos.', 'error');
+      } finally {
+        setIsSubmitting(false);
+      }
     } else {
-      if (!candNome.trim() || !candEmail.trim() || !candSenha) {
-        showToast('Campos Obrigatórios', 'Por favor preencha todos os campos do cadastro.', 'warning');
+      const cpfDigits = candCpf.replace(/\D/g, '');
+      if (!candNome.trim() || !candEmail.trim() || !candSenha || !cpfDigits) {
+        showToast('Campos Obrigatórios', 'Preencha nome completo, CPF, e-mail e senha.', 'warning');
+        return;
+      }
+      if (cpfDigits.length !== 11) {
+        showToast('CPF Inválido', 'Informe um CPF completo com 11 dígitos numéricos.', 'warning');
+        return;
+      }
+      if (candSenha.length < 6) {
+        showToast('Senha Muito Curta', 'A senha deve ter no mínimo 6 caracteres.', 'warning');
         return;
       }
       if (candSenha !== candConfirmSenha) {
@@ -107,7 +203,9 @@ export default function LoginPage() {
         return;
       }
 
-      // --- INTEGRAÇÃO COM SUPABASE: Envia o cadastro completo para a API ---
+      const normalizedTipo = selectedProfile === 'ESTAGIARIO' ? 'estagiario' : 'aluno';
+
+      setIsSubmitting(true);
       try {
         const response = await fetch('/api/auth/register', {
           method: 'POST',
@@ -115,12 +213,23 @@ export default function LoginPage() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
+            tipo: normalizedTipo,
+            perfil: selectedProfile,
             email: candEmail.trim(),
             password: candSenha,
             nome: candNome.trim(),
+            cpf: cpfDigits,
+            telefone: candTelefone.trim() || undefined,
             username: (candUsuario.trim() || candEmail.split('@')[0]).toLowerCase(),
             bairro: candBairro,
-            perfil: selectedProfile
+            ...(normalizedTipo === 'estagiario'
+              ? {
+                  instituicao_ensino: candInstituicao.trim() || undefined,
+                  curso: candCurso.trim() || undefined,
+                  semestre: candSemestre.trim() || undefined,
+                  area_interesse: candAreaInteresse.trim() || undefined,
+                }
+              : {}),
           }),
         });
 
@@ -130,66 +239,100 @@ export default function LoginPage() {
           throw new Error(data.error || 'Erro ao realizar cadastro.');
         }
 
-        // Regista também na tabela auxiliar de e-mails, se necessário
-        await fetch('/api/emails', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: candEmail.trim() }),
-        });
-
-        showToast('Sucesso', 'Cadastro efetuado com sucesso!', 'success');
-
-        registerCandidate({
-          nome: candNome.trim(),
-          username: (candUsuario.trim() || candEmail.split('@')[0]).toLowerCase(),
-          email: candEmail.trim(),
-          profileType: selectedProfile,
-          bairro: candBairro,
-          cpf: '000.000.000-00',
-          dataNascimento: '2008-01-01',
-          idade: 18,
-          matriculaEscolar: {
-            instituicao: 'Colégio Estadual de Curitiba',
-            cursoOuSerie: selectedProfile === 'ESTAGIARIO' ? 'Técnico / Superior' : 'Ensino Médio',
-            turno: 'Manhã',
-            comprovanteValido: true
-          }
-        });
+        hydrateFromServerProfile(data);
       } catch (err: any) {
         console.error('Erro ao guardar utilizador no Supabase:', err);
         showToast('Erro no Cadastro', err.message || 'Erro ao conectar ao banco de dados.', 'error');
+      } finally {
+        setIsSubmitting(false);
       }
     }
   };
 
   // Submissão da Empresa
-  const handleCompanySubmit = (e: React.FormEvent) => {
+  const handleCompanySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (authMode === 'LOGIN') {
-      if (!empEmail.trim()) {
-        showToast('E-mail Corporativo Obrigatório', 'Por favor preencha seu e-mail de RH.', 'warning');
+      if (!empEmail.trim() || !empSenha) {
+        showToast('Campos Obrigatórios', 'Preencha seu e-mail corporativo e senha.', 'warning');
         return;
       }
-      loginUser(empEmail.trim(), 'RECRUTADOR', 'JOVEM_APRENDIZ', empResponsavel || 'Gestor RH');
+
+      setIsSubmitting(true);
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: empEmail.trim().toLowerCase(),
+            password: empSenha,
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || 'Não foi possível autenticar a empresa.');
+        }
+
+        hydrateFromServerProfile(data);
+      } catch (err: any) {
+        console.error('Erro no login da empresa:', err);
+        showToast('Erro no Login Corporativo', err.message || 'E-mail ou senha inválidos.', 'error');
+      } finally {
+        setIsSubmitting(false);
+      }
     } else {
+      if (!empRazao.trim() || !empEmail.trim() || !empSenha) {
+        showToast('Campos Obrigatórios', 'Preencha Razão Social, e-mail corporativo e senha.', 'warning');
+        return;
+      }
+      if (empSenha.length < 6) {
+        showToast('Senha Muito Curta', 'A senha corporativa deve ter pelo menos 6 caracteres.', 'warning');
+        return;
+      }
+      if (empConfirmSenha && empSenha !== empConfirmSenha) {
+        showToast('Senhas Não Conferem', 'A confirmação de senha deve ser idêntica à senha informada.', 'error');
+        return;
+      }
       if (!decCotaAprendiz || !decNaoCobranca || !decTermoEstagio || !decLgpdMenores) {
         showToast('Compliance Obrigatório', 'A empresa deve aceitar todos os termos legais para cadastrar vagas.', 'warning');
         return;
       }
 
-      registerCompany({
-        razaoSocial: empRazao.trim() || 'Empresa Parceira S/A',
-        nomeFantasia: empFantasia.trim() || empRazao.trim() || 'Empresa Parceira Curitiba',
-        cnpj: empCnpj.trim() || '00.000.000/0001-00',
-        cnae: empCnae.trim() || '62.01-5-01',
-        bairro: empBairro,
-        ramo: 'Tecnologia / Serviços',
-        responsavel: `${empResponsavel.trim() || 'Recrutador'} (${empCargo})`,
-        email: empEmail.trim(),
-        telefone: empTelefone.trim() || '(41) 3000-0000',
-        cotaAprendizagemCumprida: decCotaAprendiz,
-        termoNaoCobrancaAceito: decNaoCobranca
-      });
+      setIsSubmitting(true);
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tipo: 'empresa',
+            email: empEmail.trim(),
+            password: empSenha,
+            razao_social: empRazao.trim(),
+            nome_fantasia: empFantasia.trim() || empRazao.trim(),
+            cnpj: empCnpj.trim() || undefined,
+            cnae: empCnae.trim() || undefined,
+            bairro: empBairro,
+            ramo: 'Tecnologia / Serviços',
+            nome: empResponsavel.trim() || empRazao.trim(),
+            responsavel: `${empResponsavel.trim() || 'Recrutador'} (${empCargo})`,
+            cargo: empCargo,
+            telefone: empTelefone.trim() || undefined,
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || 'Erro ao cadastrar empresa.');
+        }
+
+        hydrateFromServerProfile(data);
+      } catch (err: any) {
+        console.error('Erro ao cadastrar empresa no Supabase:', err);
+        showToast('Erro no Cadastro da Empresa', err.message || 'Erro ao conectar ao banco de dados.', 'error');
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -218,6 +361,9 @@ export default function LoginPage() {
 
   return (
     <div className="w-full max-w-7xl mx-auto my-2 sm:my-6 rounded-3xl overflow-hidden border border-slate-200 dark:border-purple-500/20 shadow-2xl bg-white dark:bg-slate-900 grid grid-cols-1 lg:grid-cols-12 min-h-[720px] transition-colors duration-300">
+      <Suspense fallback={null}>
+        <CadastroQuerySync setAuthMode={setAuthMode} setActiveTab={setActiveTab} />
+      </Suspense>
       
       {/* ========================================================================= */}
       {/* LADO ESQUERDO — BRANDING & DESTAQUES DO SKILLHUB (50% / 6 COLUNAS)        */}
@@ -524,7 +670,7 @@ export default function LoginPage() {
                         type="button"
                         onClick={() => {
                           setCandEmail(acc.email);
-                          setCandSenha('••••••••');
+                          setCandSenha('');
                           setSelectedProfile(acc.profileType);
                         }}
                         className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-500/40 text-[11px] font-semibold text-purple-900 dark:text-purple-200 hover:border-purple-500 cursor-pointer"
@@ -608,9 +754,16 @@ export default function LoginPage() {
                 {/* Botão de Envio */}
                 <button
                   type="submit"
-                  className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-purple-900/20 transition-all text-sm flex items-center justify-center gap-2 mt-4 cursor-pointer"
+                  disabled={isSubmitting}
+                  className="w-full bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3.5 rounded-xl shadow-lg shadow-purple-900/20 transition-all text-sm flex items-center justify-center gap-2 mt-4 cursor-pointer"
                 >
-                  <span>{activeTab === 'CANDIDATO' ? 'Entrar no SkillHub' : 'Acessar Painel da Empresa'}</span>
+                  <span>
+                    {isSubmitting
+                      ? 'Autenticando...'
+                      : activeTab === 'CANDIDATO'
+                      ? 'Entrar no SkillHub'
+                      : 'Acessar Painel da Empresa'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
@@ -731,36 +884,133 @@ export default function LoginPage() {
                     </div>
                   </div>
 
+                  {/* CPF e Telefone */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor="cad-cpf" className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">
+                        CPF *:
+                      </label>
+                      <input
+                        id="cad-cpf"
+                        type="text"
+                        required
+                        inputMode="numeric"
+                        maxLength={14}
+                        value={candCpf}
+                        onChange={(e) => setCandCpf(formatCpfInput(e.target.value))}
+                        placeholder="000.000.000-00"
+                        className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="cad-telefone" className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">
+                        Telefone / WhatsApp:
+                      </label>
+                      <input
+                        id="cad-telefone"
+                        type="text"
+                        inputMode="tel"
+                        maxLength={15}
+                        value={candTelefone}
+                        onChange={(e) => setCandTelefone(formatPhoneInput(e.target.value))}
+                        placeholder="(41) 99999-9999"
+                        className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Campos acadêmicos opcionais para Estágio (gravados em public.estagiarios) */}
+                  {selectedProfile === 'ESTAGIARIO' && (
+                    <div className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-500/30 space-y-2.5">
+                      <span className="text-[11px] font-bold text-purple-900 dark:text-purple-200 block">
+                        🎓 Dados Acadêmicos de Estágio (Opcional)
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          value={candInstituicao}
+                          onChange={(e) => setCandInstituicao(e.target.value)}
+                          placeholder="Instituição de ensino (ex: IFPR, UTFPR)"
+                          className="w-full bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                        />
+                        <input
+                          type="text"
+                          value={candCurso}
+                          onChange={(e) => setCandCurso(e.target.value)}
+                          placeholder="Curso (ex: Análise e Desenv. Sistemas)"
+                          className="w-full bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                        />
+                        <input
+                          type="text"
+                          value={candSemestre}
+                          onChange={(e) => setCandSemestre(e.target.value)}
+                          placeholder="Semestre / Período (ex: 3º semestre)"
+                          className="w-full bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                        />
+                        <input
+                          type="text"
+                          value={candAreaInteresse}
+                          onChange={(e) => setCandAreaInteresse(e.target.value)}
+                          placeholder="Área de interesse (ex: TI, RH, Admin)"
+                          className="w-full bg-white dark:bg-slate-800/90 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   {/* Senha e Confirmação */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label htmlFor="cad-senha" className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">
                         Senha:
                       </label>
-                      <input
-                        id="cad-senha"
-                        type="password"
-                        required
-                        value={candSenha}
-                        onChange={(e) => setCandSenha(e.target.value)}
-                        placeholder="Mínimo 6 caracteres"
-                        className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
-                      />
+                      <div className="relative">
+                        <input
+                          id="cad-senha"
+                          type={showRegisterPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={candSenha}
+                          onChange={(e) => setCandSenha(e.target.value)}
+                          placeholder="Mínimo 6 caracteres"
+                          className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl pl-3 pr-9 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowRegisterPassword((prev) => !prev)}
+                          aria-label={showRegisterPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                          className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        >
+                          {showRegisterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
 
                     <div className="space-y-1">
                       <label htmlFor="cad-confirm" className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">
                         Confirmar Senha:
                       </label>
-                      <input
-                        id="cad-confirm"
-                        type="password"
-                        required
-                        value={candConfirmSenha}
-                        onChange={(e) => setCandConfirmSenha(e.target.value)}
-                        placeholder="Repita a senha"
-                        className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
-                      />
+                      <div className="relative">
+                        <input
+                          id="cad-confirm"
+                          type={showRegisterConfirmPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={candConfirmSenha}
+                          onChange={(e) => setCandConfirmSenha(e.target.value)}
+                          placeholder="Repita a senha"
+                          className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl pl-3 pr-9 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowRegisterConfirmPassword((prev) => !prev)}
+                          aria-label={showRegisterConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                          className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        >
+                          {showRegisterConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -783,9 +1033,10 @@ export default function LoginPage() {
                   {/* Botão de Envio Cadastro */}
                   <button
                     type="submit"
-                    className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-purple-900/20 transition-all text-sm flex items-center justify-center gap-2 mt-2 cursor-pointer"
+                    disabled={isSubmitting}
+                    className="w-full bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3.5 rounded-xl shadow-lg shadow-purple-900/20 transition-all text-sm flex items-center justify-center gap-2 mt-2 cursor-pointer"
                   >
-                    <span>Finalizar Cadastro Gratuito</span>
+                    <span>{isSubmitting ? 'Criando Conta...' : 'Finalizar Cadastro Gratuito'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>
@@ -844,6 +1095,80 @@ export default function LoginPage() {
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">Nome Fantasia:</label>
+                      <input
+                        type="text"
+                        value={empFantasia}
+                        onChange={(e) => setEmpFantasia(e.target.value)}
+                        placeholder="Nome comercial (opcional)"
+                        className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">Bairro em Curitiba / RMC:</label>
+                      <select
+                        value={empBairro}
+                        onChange={(e) => setEmpBairro(e.target.value)}
+                        className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                      >
+                        {Object.keys(BAIRROS_CURITIBA).map((b) => (
+                          <option key={b} value={b}>{b}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">Senha de Acesso:</label>
+                      <div className="relative">
+                        <input
+                          type={showRegisterPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={empSenha}
+                          onChange={(e) => setEmpSenha(e.target.value)}
+                          placeholder="Mínimo 6 caracteres"
+                          className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl pl-3 pr-9 py-2 text-xs text-slate-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowRegisterPassword((prev) => !prev)}
+                          aria-label={showRegisterPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                          className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        >
+                          {showRegisterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">Confirmar Senha:</label>
+                      <div className="relative">
+                        <input
+                          type={showRegisterConfirmPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={empConfirmSenha}
+                          onChange={(e) => setEmpConfirmSenha(e.target.value)}
+                          placeholder="Repita a senha"
+                          className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-purple-500/30 rounded-xl pl-3 pr-9 py-2 text-xs text-slate-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowRegisterConfirmPassword((prev) => !prev)}
+                          aria-label={showRegisterConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                          className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                        >
+                          {showRegisterConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Declarações de Compliance */}
                   <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 space-y-1.5 text-[11px] text-amber-900 dark:text-amber-200">
                     <label className="flex items-start gap-2 cursor-pointer">
@@ -869,9 +1194,10 @@ export default function LoginPage() {
 
                   <button
                     type="submit"
-                    className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3.5 rounded-xl shadow-lg transition-all text-sm flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={isSubmitting}
+                    className="w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3.5 rounded-xl shadow-lg transition-all text-sm flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <span>Homologar Cadastro da Empresa</span>
+                    <span>{isSubmitting ? 'Homologando Empresa...' : 'Homologar Cadastro da Empresa'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>

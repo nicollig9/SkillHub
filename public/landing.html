@@ -691,11 +691,14 @@
             </div>
           </div>
 
-          <div class="pt-2">
+          <div class="pt-2 flex flex-wrap items-center gap-4">
             <a href="/" class="inline-flex items-center gap-2.5 text-sm font-extrabold text-[#1A0B2E] bg-gradient-to-r from-[#FBBF24] to-[#F59E0B] hover:brightness-110 px-8 py-4 rounded-2xl shadow-xl shadow-amber-950/50 hover:scale-105 transition-all font-heading">
               <span>Cadastrar Minha Empresa / Vagas</span>
               <i class="fa-solid fa-arrow-right text-[#1A0B2E]"></i>
             </a>
+            <span id="landingSupabaseStats" class="text-xs text-purple-300 bg-[#170B2C] border border-[#3E1C66] px-3.5 py-2 rounded-xl">
+              <i class="fa-solid fa-spinner fa-spin text-[#FBBF24]"></i> Consultando empresas e vagas no Supabase...
+            </span>
           </div>
         </div>
 
@@ -902,6 +905,38 @@
     window.addEventListener('DOMContentLoaded', () => {
       updateCalculator();
     });
+  </script>
+
+  <!-- Integração Supabase via ESM (@supabase/supabase-js@2) -->
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'https://anvyqzfiivuvzayqviqk.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFudnlxemZpaXZ1dnpheXF2aXFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEyMTI2NDksImV4cCI6MjEwNjc4ODY0OX0.ui1g__cHyTkPK-ueS-OGdkdUBZq4l8kI5kiRZkAFV0s';
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function loadLandingSupabaseStats() {
+      const statsEl = document.getElementById('landingSupabaseStats');
+      if (!statsEl) return;
+
+      try {
+        const [empresasRes, vagasRes] = await Promise.all([
+          supabase.from('empresas').select('id_empresa', { count: 'exact', head: true }).eq('validado_cnpj', true),
+          supabase.from('vagas').select('id_vaga', { count: 'exact', head: true }).eq('status', 'ATIVA')
+        ]);
+
+        if (empresasRes.error) throw empresasRes.error;
+        if (vagasRes.error) throw vagasRes.error;
+
+        const empCount = empresasRes.count ?? 0;
+        const vagCount = vagasRes.count ?? 0;
+        statsEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400"></i> Supabase ao vivo: <strong>${empCount}</strong> empresas validadas • <strong>${vagCount}</strong> vagas ativas`;
+      } catch (err) {
+        statsEl.innerHTML = `<i class="fa-solid fa-circle-info text-amber-400"></i> Dados ao vivo indisponíveis (${err?.message || 'verifique RLS'})`;
+      }
+    }
+
+    loadLandingSupabaseStats();
   </script>
 
 </body>

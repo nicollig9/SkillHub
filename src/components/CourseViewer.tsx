@@ -23,6 +23,22 @@ import {
   ArrowRight
 } from 'lucide-react';
 
+interface DbQuizQuestion {
+  id_quiz: number;
+  id_badge: number;
+  ordem: number;
+  pergunta: string;
+  options: string[];
+}
+
+interface DbQuizCorrectionItem {
+  id_quiz: number;
+  selected_index: number;
+  correct_index: number;
+  is_correct: boolean;
+  explicacao: string | null;
+}
+
 export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
   const { 
     selectedCourseId, 
@@ -33,7 +49,8 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
     quizResults,
     markModuleComplete,
     submitCourseQuiz,
-    completeCourseAndClaimBadge,
+    applyServerQuizSubmission,
+    isDemoMode,
     currentUser,
     student
   } = useApp();
@@ -64,10 +81,66 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
   const [showConfetti, setShowConfetti] = useState<boolean>(false);
 
   // Quiz State
+  const [dbQuestions, setDbQuestions] = useState<DbQuizQuestion[]>([]);
+  const [isLoadingQuiz, setIsLoadingQuiz] = useState<boolean>(false);
+  const [quizFetchError, setQuizFetchError] = useState<string | null>(null);
+  const [isSubmittingQuiz, setIsSubmittingQuiz] = useState<boolean>(false);
   const [userQuizAnswers, setUserQuizAnswers] = useState<Record<number, number>>({});
   const [quizSubmitted, setQuizSubmitted] = useState<boolean>(false);
   const [quizScore, setQuizScore] = useState<number>(0);
   const [quizPassedState, setQuizPassedState] = useState<boolean>(false);
+  const [quizCorrection, setQuizCorrection] = useState<Record<number, DbQuizCorrectionItem>>({});
+  const [certificateCode, setCertificateCode] = useState<string | null>(null);
+
+  const loadCourseQuizFromDb = React.useCallback(async () => {
+    setIsLoadingQuiz(true);
+    setQuizFetchError(null);
+    try {
+      const res = await fetch(`/api/quizzes?courseId=${encodeURIComponent(course.id)}`, {
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Erro ao carregar perguntas do quiz.');
+      }
+
+      const loaded: DbQuizQuestion[] = Array.isArray(data.questions) ? data.questions : [];
+      setDbQuestions(loaded);
+
+      if (!isDemoMode && data.lastExecution) {
+        const exec = data.lastExecution;
+        const answersMap: Record<number, number> = {};
+        const corrMap: Record<number, DbQuizCorrectionItem> = {};
+        if (Array.isArray(exec.correction)) {
+          for (const c of exec.correction) {
+            answersMap[c.id_quiz] = c.selected_index;
+            corrMap[c.id_quiz] = c;
+          }
+        }
+        setUserQuizAnswers(answersMap);
+        setQuizCorrection(corrMap);
+        setQuizScore(Number(exec.nota));
+        setQuizSubmitted(true);
+        setQuizPassedState(Boolean(exec.aprovado));
+        setCertificateCode(exec.codigo_validacao || null);
+      }
+    } catch (err: any) {
+      setQuizFetchError(err?.message || 'Não foi possível carregar o quiz do banco de dados.');
+    } finally {
+      setIsLoadingQuiz(false);
+    }
+  }, [course.id, isDemoMode]);
+
+  useEffect(() => {
+    setUserQuizAnswers({});
+    setQuizSubmitted(false);
+    setQuizScore(0);
+    setQuizPassedState(false);
+    setQuizCorrection({});
+    setCertificateCode(null);
+    setDbQuestions([]);
+    void loadCourseQuizFromDb();
+  }, [course.id, loadCourseQuizFromDb]);
 
   const completedInCourse = completedModules[course.id] || [];
   const isQuizPassedInContext = Boolean(quizResults[course.id]?.passed);
@@ -136,44 +209,122 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
     }));
   };
 
-  const handleSubmitQuiz = () => {
-    const questions = course.quiz || [];
-    if (questions.length === 0) return;
+  const activeQuestions = isDemoMode
+    ? (course.quiz || []).map((q, idx) => ({
+        id_quiz: q.id,
+        id_badge: 0,
+        ordem: idx + 1,
+        pergunta: q.question,
+        options: q.options,
+        correct: q.correct,
+        explanation: q.explanation,
+      }))
+    : dbQuestions.map((q) => ({
+        ...q,
+        correct: quizCorrection[q.id_quiz]?.correct_index,
+        explanation: quizCorrection[q.id_quiz]?.explicacao || undefined,
+      }));
 
-    const answeredCount = Object.keys(userQuizAnswers).length;
-    if (answeredCount < questions.length) {
-      showToast('Atenção', `Por favor, responda todas as ${questions.length} questões antes de enviar.`, 'warning');
+  const handleSubmitQuiz = async () => {
+    if (activeQuestions.length === 0) return;
+
+    const answeredCount = activeQuestions.filter((q) => userQuizAnswers[q.id_quiz] !== undefined).length;
+    if (answeredCount < activeQuestions.length) {
+      showToast('Atenção', `Por favor, responda todas as ${activeQuestions.length} questões antes de enviar.`, 'warning');
       return;
     }
 
-    let correct = 0;
-    questions.forEach((q) => {
-      if (userQuizAnswers[q.id] === q.correct) {
-        correct++;
+    if (isDemoMode) {
+      let correct = 0;
+      const demoCorrection: Record<number, DbQuizCorrectionItem> = {};
+      activeQuestions.forEach((q) => {
+        const sel = userQuizAnswers[q.id_quiz] ?? 0;
+        const corr = q.correct ?? 0;
+        const isOk = sel === corr;
+        if (isOk) correct++;
+        demoCorrection[q.id_quiz] = {
+          id_quiz: q.id_quiz,
+          selected_index: sel,
+          correct_index: corr,
+          is_correct: isOk,
+          explicacao: q.explanation || null,
+        };
+      });
+
+      const scorePct = Math.round((correct / activeQuestions.length) * 100);
+      const passed = scorePct >= 70;
+
+      setQuizCorrection(demoCorrection);
+      setQuizScore(scorePct);
+      setQuizSubmitted(true);
+      setQuizPassedState(passed);
+
+      const answersArray = activeQuestions.map((q) => userQuizAnswers[q.id_quiz] ?? 0);
+      submitCourseQuiz(course.id, scorePct, answersArray);
+
+      if (passed) {
+        course.modules.forEach((m) => markModuleComplete(course.id, m.id));
+        setIsCertificateModalOpen(true);
+        setShowConfetti(true);
+        setTimeout(() => setShowConfetti(false), 6000);
       }
-    });
+      return;
+    }
 
-    const scorePct = Math.round((correct / questions.length) * 100);
-    const passed = isEquilibrio ? correct >= 2 : scorePct >= 70;
+    setIsSubmittingQuiz(true);
+    try {
+      const response = await fetch('/api/quizzes/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          courseId: course.id,
+          answers: activeQuestions.map((q) => ({
+            id_quiz: q.id_quiz,
+            selected_index: userQuizAnswers[q.id_quiz],
+          })),
+        }),
+      });
 
-    setQuizScore(scorePct);
-    setQuizSubmitted(true);
-    setQuizPassedState(passed);
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Erro ao enviar respostas do quiz.');
+      }
 
-    const answersArray = questions.map((q) => userQuizAnswers[q.id] ?? 0);
-    submitCourseQuiz(course.id, scorePct, answersArray);
+      const corrMap: Record<number, DbQuizCorrectionItem> = {};
+      if (Array.isArray(data.correction)) {
+        for (const item of data.correction) {
+          corrMap[item.id_quiz] = item;
+        }
+      }
 
-    if (passed) {
-      completeCourseAndClaimBadge(course.id);
-      setIsCertificateModalOpen(true);
-      setShowConfetti(true);
-      setTimeout(() => setShowConfetti(false), 6000);
+      const scorePct = Number(data.execucao?.nota ?? 0);
+      const passed = Boolean(data.execucao?.aprovado);
+
+      setQuizCorrection(corrMap);
+      setQuizScore(scorePct);
+      setQuizSubmitted(true);
+      setQuizPassedState(passed);
+      setCertificateCode(data.codigoValidacao || null);
+
+      applyServerQuizSubmission(data);
+
+      if (passed) {
+        setIsCertificateModalOpen(true);
+        setShowConfetti(true);
+        setTimeout(() => setShowConfetti(false), 6000);
+      }
+    } catch (err: any) {
+      console.error('Erro ao submeter quiz no Supabase:', err);
+      showToast('Erro ao Enviar Quiz', err?.message || 'Não foi possível salvar suas respostas no banco de dados.', 'error');
+    } finally {
+      setIsSubmittingQuiz(false);
     }
   };
 
   const handleRetakeQuiz = () => {
     setUserQuizAnswers({});
     setQuizSubmitted(false);
+    setQuizCorrection({});
   };
 
   const studentName = currentUser?.nome || student?.nome || 'Jovem Aprendiz';
@@ -813,7 +964,7 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                 Prova de Fixação: {course.title}
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Nota mínima para certificação: <strong>{isEquilibrio ? '2 acertos' : '70% de aproveitamento'}</strong>.
+                Nota mínima para certificação: <strong>70% de aproveitamento</strong>.
               </p>
             </div>
 
@@ -858,15 +1009,38 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
             </div>
           )}
 
+          {/* Carregando ou Erro do Banco */}
+          {!isDemoMode && isLoadingQuiz && (
+            <div className="p-6 rounded-xl border border-slate-800 bg-slate-900/60 text-center space-y-2">
+              <div className="w-7 h-7 mx-auto border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin" />
+              <p className="text-xs text-slate-400">Carregando questões oficiais do banco de dados...</p>
+            </div>
+          )}
+
+          {!isDemoMode && quizFetchError && !isLoadingQuiz && (
+            <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-950/30 text-rose-200 text-xs flex items-center justify-between gap-3">
+              <span>{quizFetchError}</span>
+              <button
+                type="button"
+                onClick={() => void loadCourseQuizFromDb()}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold shrink-0 cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          )}
+
           {/* Questões do Quiz */}
           <div className="space-y-5 pt-1">
-            {course.quiz.map((q, idx) => {
-              const selectedOption = userQuizAnswers[q.id];
-              const isCorrect = selectedOption === q.correct;
+            {activeQuestions.map((q, idx) => {
+              const selectedOption = userQuizAnswers[q.id_quiz];
+              const corrInfo = quizCorrection[q.id_quiz];
+              const correctIndex = corrInfo?.correct_index ?? q.correct;
+              const isCorrect = corrInfo ? corrInfo.is_correct : selectedOption === correctIndex;
 
               return (
                 <div 
-                  key={q.id || idx}
+                  key={q.id_quiz || idx}
                   className="bg-slate-900/60 border border-slate-800 rounded-xl p-5 space-y-3"
                 >
                   <div className="flex items-start gap-2.5">
@@ -874,7 +1048,7 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                       {idx + 1}
                     </span>
                     <h3 className="text-sm sm:text-base font-semibold text-white leading-snug">
-                      {q.question}
+                      {q.pergunta}
                     </h3>
                   </div>
 
@@ -888,7 +1062,7 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                       }
 
                       if (quizSubmitted) {
-                        if (oIdx === q.correct) {
+                        if (oIdx === correctIndex) {
                           optionClasses = 'border-emerald-500/60 bg-emerald-950/30 text-emerald-200';
                         } else if (isSelected && !isCorrect) {
                           optionClasses = 'border-rose-500/60 bg-rose-950/30 text-rose-200';
@@ -899,8 +1073,8 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                         <button
                           key={oIdx}
                           type="button"
-                          onClick={() => handleAnswerSelect(q.id, oIdx)}
-                          disabled={quizSubmitted}
+                          onClick={() => handleAnswerSelect(q.id_quiz, oIdx)}
+                          disabled={quizSubmitted || isSubmittingQuiz}
                           className={`w-full text-left p-3 rounded-lg border text-xs sm:text-sm transition-all flex items-start gap-2.5 cursor-pointer ${optionClasses}`}
                         >
                           <span className={`w-4 h-4 rounded-full border flex items-center justify-center text-[10px] shrink-0 mt-0.5 ${
@@ -914,9 +1088,9 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
                     })}
                   </div>
 
-                  {quizSubmitted && q.explanation && (
+                  {quizSubmitted && (corrInfo?.explicacao || q.explanation) && (
                     <div className="mt-2 ml-0 sm:ml-8 p-3 rounded-lg bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
-                      <strong className="font-semibold text-white">Explicação Técnica:</strong> {q.explanation}
+                      <strong className="font-semibold text-white">Explicação Técnica:</strong> {corrInfo?.explicacao || q.explanation}
                     </div>
                   )}
                 </div>
@@ -929,10 +1103,11 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
               <button
                 type="button"
                 onClick={handleSubmitQuiz}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-purple-600 hover:bg-purple-500 text-white font-medium text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-md"
+                disabled={isSubmittingQuiz || isLoadingQuiz || activeQuestions.length === 0}
+                className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-purple-600 hover:bg-purple-500 disabled:opacity-60 disabled:cursor-not-allowed text-white font-medium text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-md"
               >
                 <Check className="w-4 h-4" />
-                <span>Enviar Respostas</span>
+                <span>{isSubmittingQuiz ? 'Salvando Respostas...' : 'Enviar Respostas'}</span>
               </button>
             </div>
           ) : quizPassedState && (
@@ -1055,7 +1230,9 @@ export default function CourseViewer({ courseId }: { courseId?: string } = {}) {
               </div>
               <div>
                 <span className="text-slate-400 block text-[11px]">Código:</span>
-                <strong className="text-purple-400 font-mono text-[10px]">SKILL-PR-2026</strong>
+                <strong className="text-purple-400 font-mono text-[10px]">
+                  {certificateCode || quizResults[course.id]?.codeVerificador || 'SKILL-PR-2026'}
+                </strong>
               </div>
             </div>
 
