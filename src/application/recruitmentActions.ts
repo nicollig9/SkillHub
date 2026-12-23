@@ -26,9 +26,10 @@ export function createJobApplicationUseCase(params: {
   applications: Application[];
   student: Student;
   details?: JobApplicationDetails;
+  vagaFallback?: JobVacancy;
 }): JobApplicationOutcome {
-  const { vagaId, vagas, applications, student, details } = params;
-  const vaga = vagas.find((v) => v.id === vagaId);
+  const { vagaId, vagas, applications, student, details, vagaFallback } = params;
+  const vaga = vagas.find((v) => v.id === vagaId) || vagaFallback;
   if (!vaga) {
     return { success: false, message: 'Vaga não encontrada.' };
   }

@@ -54,6 +54,7 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
 
   const [consentLgpd, setConsentLgpd] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [generatedProtocol, setGeneratedProtocol] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
 
@@ -91,32 +92,45 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
   };
 
   const handleFinalSubmit = async () => {
+    setSubmitError(null);
+
     if (resumeType === 'SEM_CURRICULO') {
-      showToast('Atenção', 'Crie seu currículo antes de enviar ou selecione o Currículo SkillHub.', 'warning');
+      const msg = 'Crie seu currículo antes de enviar ou selecione o Currículo SkillHub.';
+      setSubmitError(msg);
+      showToast('Atenção', msg, 'warning');
       return;
     }
 
     if (!consentLgpd) {
-      showToast('Consentimento Obrigatório', 'Você deve aceitar o compartilhamento seguro de dados para enviar a candidatura.', 'warning');
+      const msg = 'Você deve aceitar o compartilhamento seguro de dados para enviar a candidatura.';
+      setSubmitError(msg);
+      showToast('Consentimento Obrigatório', msg, 'warning');
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      const result = await applyToJob(vaga.id, {
-        curriculoTipo: resumeType === 'PDF_ANEXADO' ? 'PDF_ANEXADO' : 'CURRICULO_SKILLHUB',
-        curriculoNomeArquivo: resumeType === 'PDF_ANEXADO' ? uploadedFileName : `Curriculo_${candidateName.replace(/\s+/g, '_')}_SkillHub.pdf`,
-        cartaApresentacao: coverLetter,
-        respostasTriagem: [
-          { pergunta: 'Disponibilidade de início', resposta: disponibilidade },
-          { pergunta: 'Acesso e transporte', resposta: transporte },
-          { pergunta: 'Autorização de menor / idade', resposta: autorizacaoMenor }
-        ]
-      });
+      const result = await applyToJob(
+        vaga.id,
+        {
+          curriculoTipo: resumeType === 'PDF_ANEXADO' ? 'PDF_ANEXADO' : 'CURRICULO_SKILLHUB',
+          curriculoNomeArquivo: resumeType === 'PDF_ANEXADO' ? uploadedFileName : `Curriculo_${candidateName.replace(/\s+/g, '_')}_SkillHub.pdf`,
+          cartaApresentacao: coverLetter,
+          respostasTriagem: [
+            { pergunta: 'Disponibilidade de início', resposta: disponibilidade },
+            { pergunta: 'Acesso e transporte', resposta: transporte },
+            { pergunta: 'Autorização de menor / idade', resposta: autorizacaoMenor }
+          ]
+        },
+        vaga
+      );
 
       if (!result.success) {
-        setIsSubmitting(false);
+        const errMsg = result.message || 'Não foi possível transmitir a candidatura.';
+        console.error('[JobApplicationModal] Falha ao transmitir candidatura:', errMsg);
+        setSubmitError(errMsg);
+        showToast('Erro ao Enviar Candidatura', errMsg, 'error');
         return;
       }
 
@@ -126,6 +140,11 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
       if (onSuccess) {
         onSuccess(protocoloCode);
       }
+    } catch (err: any) {
+      const errMsg = err?.message || 'Erro inesperado ao transmitir candidatura.';
+      console.error('[JobApplicationModal] Exceção ao transmitir candidatura:', err);
+      setSubmitError(errMsg);
+      showToast('Erro ao Enviar Candidatura', errMsg, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -142,13 +161,14 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
 
   const handleClose = () => {
     setStep(1);
+    setSubmitError(null);
     setGeneratedProtocol(null);
     onClose();
   };
 
   return (
     <div 
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
       onClick={handleClose}
     >
       <div
@@ -746,6 +766,16 @@ export default function JobApplicationModal({ isOpen, vaga, onClose, onSuccess }
                       </span>
                     </label>
                   </div>
+
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 bg-rose-950/60 border border-rose-500/40 rounded-2xl p-3.5 text-xs text-rose-200"
+                    >
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <span>{submitError}</span>
+                    </div>
+                  )}
                 </div>
               )}
             </>

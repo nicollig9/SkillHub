@@ -5,6 +5,7 @@ import { UserRole, CandidateProfileType, NormalizedUserType, UserAccount, Studen
 import { INITIAL_STUDENT, INITIAL_VAGAS, INITIAL_BADGES, INITIAL_APPLICATIONS, INITIAL_GUARDRAILS_LOGS } from '@/data/mockData';
 import { COURSES, resolveCourseAlias as resolveCourseAliasFromData } from '@/data/coursesData';
 import { toCandidateProfileType } from '@/lib/userType';
+import { createClient as createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { calculateCourseProgress, getCourseCompletedModuleIds } from '@/domain/courseProgress';
 import { COURSE_CATALOG_REF } from '@/application/courseCatalogAdapter';
 import {
@@ -245,7 +246,8 @@ interface AppContextType {
       curriculoNomeArquivo?: string;
       cartaApresentacao?: string;
       respostasTriagem?: { pergunta: string; resposta: string }[];
-    }
+    },
+    vagaFallback?: JobVacancy
   ) => Promise<{ success: boolean; message: string; protocolo?: string }>;
   addNewVacancy: (vaga: Omit<JobVacancy, 'id' | 'dataCriacao' | 'candidatosInscritos' | 'empresaValidadaCnpj'>) => { success: boolean; message: string; blockedReason?: string };
   testAntiHarassment: (text: string) => { safe: boolean; flaggedTerms: string[]; sanitized: string };
@@ -1146,7 +1148,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       curriculoNomeArquivo?: string;
       cartaApresentacao?: string;
       respostasTriagem?: { pergunta: string; resposta: string }[];
-    }
+    },
+    vagaFallback?: JobVacancy
   ) => {
     const outcome = createJobApplicationUseCase({
       vagaId,
@@ -1154,17 +1157,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       applications,
       student,
       details,
+      vagaFallback,
     });
     if (!outcome.success) {
+      console.error('[AppContext.applyToJob] Falha na validação da candidatura:', outcome.message);
+      showToast('Não foi possível enviar', outcome.message, 'warning');
       return { success: false, message: outcome.message };
     }
 
-    const vaga = vagas.find((v) => v.id === vagaId);
+    const vaga = vagas.find((v) => v.id === vagaId) || vagaFallback;
     let protocolCode = outcome.protocolo || `#CAND-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
     let persistedId = outcome.newApplication?.id || Date.now();
 
     if (!isDemoMode && vaga) {
       try {
+        const supabase = createSupabaseBrowserClient();
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError || !user?.id) {
+          const authMsg = 'Sessão expirada ou não autenticada. Faça login novamente para registrar sua candidatura.';
+          console.error('[AppContext.applyToJob] supabase.auth.getUser() falhou:', authError || 'user null');
+          showToast('Sessão Necessária', authMsg, 'warning');
+          return { success: false, message: authMsg };
+        }
+
         const res = await fetch('/api/candidaturas', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1179,13 +1194,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         const data = await res.json();
         if (!res.ok) {
-          showToast('Candidatura não enviada', data?.error || 'Faça login real para registrar sua candidatura no Supabase.', 'warning');
-          return { success: false, message: data?.error || 'Não foi possível gravar a candidatura no Supabase.' };
+          const apiErr = data?.error || 'Faça login real para registrar sua candidatura no Supabase.';
+          console.error('[AppContext.applyToJob] Erro HTTP /api/candidaturas:', res.status, apiErr);
+          showToast('Candidatura não enviada', apiErr, 'warning');
+          return { success: false, message: apiErr };
         }
         if (data?.candidatura?.protocolo) protocolCode = data.candidatura.protocolo;
         if (data?.candidatura?.id) persistedId = Number(data.candidatura.id);
       } catch (err: any) {
         const msg = err?.message || 'Erro de rede ao gravar candidatura no Supabase.';
+        console.error('[AppContext.applyToJob] Exceção de rede ao enviar candidatura:', err);
         showToast('Erro ao Enviar Candidatura', msg, 'error');
         return { success: false, message: msg };
       }

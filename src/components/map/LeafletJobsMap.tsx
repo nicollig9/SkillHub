@@ -201,9 +201,9 @@ export default function LeafletJobsMap({
   const userPinIcon = useMemo(() => createUserLocationPin(), []);
 
   return (
-    <div className="relative w-full h-full min-h-[500px] rounded-2xl overflow-hidden border border-slate-800 shadow-2xl bg-white flex flex-col">
+    <div className="relative w-full h-full min-h-[500px] rounded-2xl overflow-hidden border border-slate-800 shadow-2xl bg-white flex flex-col isolate">
       {/* Barra de Informações Flutuante no Topo */}
-      <div className="absolute top-3 left-3 right-3 z-[1000] flex items-center justify-between pointer-events-none">
+      <div className="absolute top-3 left-3 right-3 z-[500] flex items-center justify-between pointer-events-none">
         {/* Indicador de Status / Localização */}
         <div className="pointer-events-auto flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-950/90 backdrop-blur-md border border-purple-500/30 text-xs text-slate-100 shadow-xl">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -222,7 +222,7 @@ export default function LeafletJobsMap({
       </div>
 
       {/* Legenda de Modalidades Flutuante no Rodapé */}
-      <div className="absolute bottom-3 left-3 z-[1000] hidden sm:flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-950/90 backdrop-blur-md border border-purple-500/30 text-[11px] text-slate-200 shadow-xl pointer-events-auto">
+      <div className="absolute bottom-4 left-3 z-[500] hidden sm:flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-950/90 backdrop-blur-md border border-purple-500/30 text-[11px] text-slate-200 shadow-xl pointer-events-auto">
         <span className="font-extrabold text-white text-xs">
           Modalidades:
         </span>
