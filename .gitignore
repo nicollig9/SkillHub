@@ -1,12 +1,43 @@
-﻿.next/
+# dependencies
 node_modules/
+/.pnp
+.pnp.js
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+.next/
+.next
+
+# production
+/build
+
+# archives
 *.zip
 *.rar
 *.tar.gz
+
+# misc
 .DS_Store
+*.pem
 
-.env
-SkillHub/
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
 
+# local env files
 .env
+.env*.local
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
 SkillHub/

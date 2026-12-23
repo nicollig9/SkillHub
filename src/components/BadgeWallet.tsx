@@ -24,9 +24,10 @@ import {
 } from 'lucide-react';
 
 export default function BadgeWallet() {
-  const { student, badges, applications, setCurrentView, setSelectedCourseId } = useApp();
+  const { student, currentUser, badges, applications, setCurrentView, setSelectedCourseId } = useApp();
   const [selectedBadge, setSelectedBadge] = useState<Badge | null>(null);
   const [showSensitiveData, setShowSensitiveData] = useState<boolean>(false);
+  const estagiario = currentUser?.estagiarioData;
 
   const getIcon = (iconName: string) => {
     switch (iconName) {
@@ -71,13 +72,19 @@ export default function BadgeWallet() {
               {student.nome.split(' ').map((n) => n[0]).slice(0, 2).join('')}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-extrabold text-white">{student.nome}</h2>
                 <span className="bg-emerald-950 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold px-2 py-0.5 rounded-full">
                   Conta Validada
                 </span>
+                {estagiario && (
+                  <span className="bg-indigo-950 text-indigo-300 border border-indigo-500/40 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                    Estagiário #{estagiario.idEstagiario} • {estagiario.situacao || 'ativo'}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-400">
+                {estagiario?.instituicaoEnsino ? `${estagiario.instituicaoEnsino} • ` : ''}
                 {student.escolaridade} • Turno {student.turnoEscola}
               </p>
               <div className="text-xs text-purple-300 font-semibold mt-0.5">

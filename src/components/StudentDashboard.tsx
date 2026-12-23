@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
+import { COURSES } from '@/data/coursesData';
 import {
   GraduationCap,
   Clock,
@@ -15,7 +16,13 @@ import {
   TrendingUp,
   Compass,
   BookOpen,
-  Award
+  Award,
+  ClipboardCheck,
+  KeyRound,
+  Eye,
+  EyeOff,
+  X,
+  Lock
 } from 'lucide-react';
 
 export default function StudentDashboard() {
@@ -32,11 +39,22 @@ export default function StudentDashboard() {
     cursosInscritos,
     badgesConquistadas,
     horasEstudadas,
-    progressoGeral
+    progressoGeral,
+    quizExecutions,
+    quizResults,
+    isDemoMode
   } = useApp();
 
   const userName = currentUser?.nome || student?.nome || 'Estudante';
   const studentBairro = student?.endereco?.bairro || currentUser?.bairro || 'Curitiba';
+  const estagiarioData = currentUser?.estagiarioData;
+  const isEstagiario =
+    currentUser?.normalizedType === 'estagiario' || candidateProfileType === 'ESTAGIARIO';
+  const panelLabel = isEstagiario
+    ? 'Painel do Estagiário'
+    : candidateProfileType === 'PRIMEIRO_EMPREGO'
+    ? 'Painel 1º Emprego'
+    : 'Painel do Aluno';
 
   // =========================================================================
   // CÁLCULOS DINÂMICOS EM TEMPO REAL (BASEADOS NO USUÁRIO LOGADO)
@@ -64,11 +82,70 @@ export default function StudentDashboard() {
     })
     .slice(0, 4);
 
-  const handleApply = (vagaId: number, e: React.MouseEvent) => {
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPwd, setShowNewPwd] = useState(false);
+  const [showConfirmNewPwd, setShowConfirmNewPwd] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleApply = async (vagaId: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    const result = applyToJob(vagaId);
+    const result = await applyToJob(vagaId);
     if (!result.success) {
       showToast('Aviso', result.message, 'info');
+    }
+  };
+
+  const handlePasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordFeedback(null);
+
+    if (isDemoMode) {
+      setPasswordFeedback({
+        type: 'error',
+        text: 'No Modo Demonstração não há conta real no Supabase Auth. Entre com sua conta cadastrada para alterar a senha.',
+      });
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      setPasswordFeedback({ type: 'error', text: 'A nova palavra-passe deve ter pelo menos 6 caracteres.' });
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setPasswordFeedback({ type: 'error', text: 'As palavras-passe informadas não coincidem.' });
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    try {
+      const res = await fetch('/api/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Não foi possível atualizar a palavra-passe.');
+      }
+
+      setPasswordFeedback({
+        type: 'success',
+        text: 'Palavra-passe atualizada com sucesso no Supabase Auth! Já pode entrar com a nova senha.',
+      });
+      setNewPassword('');
+      setConfirmNewPassword('');
+      showToast('Senha Atualizada', 'Sua palavra-passe foi alterada no Supabase Auth.', 'success');
+    } catch (err: any) {
+      setPasswordFeedback({
+        type: 'error',
+        text: err?.message || 'Erro ao atualizar a palavra-passe.',
+      });
+    } finally {
+      setIsUpdatingPassword(false);
     }
   };
 
@@ -89,8 +166,17 @@ export default function StudentDashboard() {
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-bold bg-slate-200 dark:bg-purple-950/80 text-slate-800 dark:text-purple-200 border border-slate-300 dark:border-purple-500/30">
                 <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                <span>Painel do Aluno</span>
+                <span>{panelLabel}</span>
               </span>
+              {estagiarioData?.curso && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/30">
+                  <GraduationCap className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>
+                    {estagiarioData.curso}
+                    {estagiarioData.instituicaoEnsino ? ` • ${estagiarioData.instituicaoEnsino}` : ''}
+                  </span>
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-slate-200 dark:bg-emerald-950/70 text-slate-800 dark:text-emerald-300 border border-slate-300 dark:border-emerald-500/30">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>{studentBairro} • Curitiba/PR</span>
@@ -105,7 +191,19 @@ export default function StudentDashboard() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+            {!isDemoMode && (
+              <button
+                onClick={() => {
+                  setPasswordFeedback(null);
+                  setShowPasswordModal(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-purple-200 border border-slate-300 dark:border-purple-500/30 font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <KeyRound className="w-4 h-4 text-purple-600 dark:text-purple-300" />
+                <span>Alterar Senha</span>
+              </button>
+            )}
             <button
               onClick={() => setCurrentView('CURSOS_DISPONIVEIS')}
               className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer flex items-center gap-1.5 hover:scale-[1.02]"
@@ -369,6 +467,107 @@ export default function StudentDashboard() {
       </div>
 
       {/* ========================================================================= */}
+      {/* SEÇÃO "AVALIAÇÕES & QUIZZES RECENTES"                                      */}
+      {/* ========================================================================= */}
+      <div className="bg-white dark:bg-slate-900/80 border border-slate-300 dark:border-purple-500/20 rounded-2xl p-5 sm:p-6 shadow-sm dark:shadow-xl space-y-4 transition-colors duration-300">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-300 dark:border-zinc-800">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <ClipboardCheck className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+              <span>Avaliações &amp; Quizzes Recentes</span>
+            </h2>
+            <p className="text-xs text-slate-700 font-medium dark:text-zinc-400">
+              Resultados reais das suas provas de fixação registradas no banco de dados.
+            </p>
+          </div>
+          <button
+            onClick={() => setCurrentView('MINHAS_AVALIACOES')}
+            className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 flex items-center gap-1 transition-colors self-start sm:self-auto cursor-pointer"
+          >
+            <span>Ver Todas as Avaliações</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {(() => {
+          const recentItems = !isDemoMode && quizExecutions.length > 0
+            ? quizExecutions.slice(0, 3).map((exec) => {
+                const c = COURSES.find((item) => item.id === exec.course_id);
+                return {
+                  key: `exec-${exec.id_execucao}`,
+                  courseId: exec.course_id,
+                  title: c?.title || exec.course_id,
+                  nota: Number(exec.nota),
+                  aprovado: Boolean(exec.aprovado),
+                  acertos: `${exec.acertos}/${exec.total_questoes} acertos`,
+                  date: exec.created_at
+                    ? new Date(exec.created_at).toLocaleDateString('pt-BR')
+                    : '-',
+                };
+              })
+            : Object.entries(quizResults).slice(0, 3).map(([cId, res]) => {
+                const c = COURSES.find((item) => item.id === cId);
+                return {
+                  key: `res-${cId}`,
+                  courseId: cId,
+                  title: c?.title || cId,
+                  nota: res.score,
+                  aprovado: res.passed,
+                  acertos: null as string | null,
+                  date: res.date,
+                };
+              });
+
+          if (recentItems.length === 0) {
+            return (
+              <div className="bg-slate-50/70 dark:bg-slate-950/40 border border-dashed border-slate-300 dark:border-purple-500/20 rounded-xl p-5 text-center space-y-2">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Nenhuma avaliação enviada ainda. Complete um curso e responda ao quiz oficial para conquistar sua primeira badge.
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {recentItems.map((item) => (
+                <div
+                  key={item.key}
+                  onClick={() => openCourse(item.courseId)}
+                  className="bg-slate-50 dark:bg-slate-950/60 border border-slate-300 dark:border-purple-500/15 rounded-xl p-4 flex flex-col justify-between space-y-3 hover:border-purple-400 dark:hover:border-purple-500/40 transition-all cursor-pointer"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          item.aprovado
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-500/30'
+                            : 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-500/30'
+                        }`}
+                      >
+                        {item.aprovado ? 'Aprovado' : 'Refazer'}
+                      </span>
+                      <span className="text-[11px] text-slate-600 dark:text-zinc-400">{item.date}</span>
+                    </div>
+                    <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white line-clamp-2">
+                      {item.title}
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-zinc-800/80 text-xs">
+                    <span className="text-slate-600 dark:text-zinc-400">
+                      {item.acertos || 'Avaliação final'}
+                    </span>
+                    <span className="font-black text-purple-700 dark:text-purple-300">{item.nota}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </div>
+
+      {/* ========================================================================= */}
       {/* SEÇÃO "OPORTUNIDADES RECOMENDADAS HOJE"                                    */}
       {/* ========================================================================= */}
       <div className="bg-white dark:bg-slate-900/80 border border-slate-300 dark:border-purple-500/20 rounded-2xl p-5 sm:p-6 shadow-sm dark:shadow-xl space-y-4 transition-colors duration-300">
@@ -458,6 +657,118 @@ export default function StudentDashboard() {
           })}
         </div>
       </div>
+
+      {showPasswordModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-purple-500/30 rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-950/80 text-purple-600 dark:text-purple-300 flex items-center justify-center">
+                  <Lock className="w-4 h-4" />
+                </span>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Alterar Palavra-passe (Supabase Auth)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-400 cursor-pointer"
+                aria-label="Fechar modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+              Atualiza a sua palavra-passe diretamente em <code>supabase.auth.updateUser</code> (mínimo 6 caracteres; aceita símbolos como <code>@</code>, <code>#</code>, <code>!</code>, <code>$</code>).
+            </p>
+
+            {passwordFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs font-semibold border ${
+                  passwordFeedback.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {passwordFeedback.text}
+              </div>
+            )}
+
+            <form onSubmit={handlePasswordUpdate} className="space-y-3">
+              <div className="space-y-1">
+                <label htmlFor="dash-new-pwd" className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">
+                  Nova Palavra-passe *
+                </label>
+                <div className="relative">
+                  <input
+                    id="dash-new-pwd"
+                    type={showNewPwd ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-purple-500/30 rounded-xl pl-3 pr-10 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPwd((prev) => !prev)}
+                    aria-label={showNewPwd ? 'Ocultar nova senha' : 'Mostrar nova senha'}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                  >
+                    {showNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="dash-confirm-pwd" className="text-xs font-bold text-slate-800 dark:text-zinc-200 block">
+                  Confirmar Nova Palavra-passe *
+                </label>
+                <div className="relative">
+                  <input
+                    id="dash-confirm-pwd"
+                    type={showConfirmNewPwd ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Repita a nova senha"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-purple-500/30 rounded-xl pl-3 pr-10 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-purple-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmNewPwd((prev) => !prev)}
+                    aria-label={showConfirmNewPwd ? 'Ocultar confirmação' : 'Mostrar confirmação'}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                  >
+                    {showConfirmNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Fechar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdatingPassword}
+                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white text-xs font-bold shadow-sm cursor-pointer"
+                >
+                  {isUpdatingPassword ? 'Atualizando...' : 'Salvar Nova Senha'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
     </div>
   );
